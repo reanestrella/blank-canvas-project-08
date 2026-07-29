@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
 
 export interface PastoralCounseling {
   id: string;
@@ -11,6 +12,7 @@ export interface PastoralCounseling {
   session_type: string;
   notes: string | null;
   is_private: boolean;
+  secretario_pode_ver: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -30,6 +32,7 @@ export function usePastoralCounseling(churchId?: string) {
   const [sessions, setSessions] = useState<PastoralCounseling[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
+  const { user } = useAuth();
 
   const fetchSessions = async () => {
     if (!churchId) return;
@@ -54,13 +57,30 @@ export function usePastoralCounseling(churchId?: string) {
     try {
       const { data: newItem, error } = await supabase
         .from("pastoral_counseling")
-        .insert([{ ...data, church_id: churchId }])
+        .insert([{ ...data, church_id: churchId, created_by: user?.id }])
         .select("*, member:members!pastoral_counseling_member_id_fkey(full_name)")
         .single();
       if (error) throw error;
       setSessions(prev => [newItem as PastoralCounseling, ...prev]);
       toast({ title: "Sucesso", description: "Atendimento registrado!" });
       return { data: newItem as PastoralCounseling, error: null };
+    } catch (error: any) {
+      toast({ title: "Erro", description: error.message, variant: "destructive" });
+      return { data: null, error };
+    }
+  };
+
+  const updateSession = async (id: string, patch: { secretario_pode_ver?: boolean }) => {
+    try {
+      const { data: updated, error } = await supabase
+        .from("pastoral_counseling")
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .select("*, member:members!pastoral_counseling_member_id_fkey(full_name)")
+        .single();
+      if (error) throw error;
+      setSessions(prev => prev.map(s => (s.id === id ? (updated as PastoralCounseling) : s)));
+      return { data: updated as PastoralCounseling, error: null };
     } catch (error: any) {
       toast({ title: "Erro", description: error.message, variant: "destructive" });
       return { data: null, error };
@@ -82,5 +102,5 @@ export function usePastoralCounseling(churchId?: string) {
 
   useEffect(() => { fetchSessions(); }, [churchId]);
 
-  return { sessions, isLoading, createSession, deleteSession, fetchSessions };
+  return { sessions, isLoading, createSession, updateSession, deleteSession, fetchSessions };
 }

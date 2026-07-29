@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -530,7 +531,9 @@ function VisitasTab({ churchId }: { churchId: string }) {
 
 // ─── Gabinete / Aconselhamento Tab ──────────────────────────
 function GabineteTab({ churchId }: { churchId: string }) {
-  const { sessions, isLoading, createSession, deleteSession } = usePastoralCounseling(churchId);
+  const { hasRole } = useAuth();
+  const isPastor = hasRole("pastor");
+  const { sessions, isLoading, createSession, updateSession, deleteSession } = usePastoralCounseling(churchId);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ member_id: "", session_date: todayISO(), session_type: "aconselhamento", notes: "" });
 
@@ -604,6 +607,7 @@ function GabineteTab({ churchId }: { churchId: string }) {
                   <TableHead>Tipo</TableHead>
                   <TableHead>Data</TableHead>
                   <TableHead className="hidden md:table-cell">Observações</TableHead>
+                  {isPastor && <TableHead className="whitespace-nowrap">Liberado p/ secretário</TableHead>}
                   <TableHead className="w-[50px]"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -617,10 +621,21 @@ function GabineteTab({ churchId }: { churchId: string }) {
                     <TableCell><Badge variant="outline">{typeLabels[s.session_type] || s.session_type}</Badge></TableCell>
                     <TableCell>{s.session_date ? formatDateBR(s.session_date) : "—"}</TableCell>
                     <TableCell className="hidden md:table-cell text-sm text-muted-foreground max-w-[200px] truncate">{s.notes || "—"}</TableCell>
+                    {isPastor && (
+                      <TableCell>
+                        <Switch
+                          checked={!!s.secretario_pode_ver}
+                          onCheckedChange={(v) => updateSession(s.id, { secretario_pode_ver: v })}
+                          aria-label="Liberar atendimento para o secretário"
+                        />
+                      </TableCell>
+                    )}
                     <TableCell>
-                      <Button variant="ghost" size="icon" onClick={() => deleteSession(s.id)}>
-                        <Trash2 className="w-4 h-4 text-destructive" />
-                      </Button>
+                      {isPastor && (
+                        <Button variant="ghost" size="icon" onClick={() => deleteSession(s.id)}>
+                          <Trash2 className="w-4 h-4 text-destructive" />
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
