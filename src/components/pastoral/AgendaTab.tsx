@@ -37,6 +37,7 @@ interface Appointment {
   responsible_id: string | null;
   member_id: string | null;
   notes: string | null;
+  created_by: string | null;
   created_at: string;
   responsible?: { full_name: string } | null;
   member?: { full_name: string } | null;
@@ -65,7 +66,9 @@ const emptyForm = {
 };
 
 export function AgendaTab({ churchId }: { churchId: string }) {
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
+  const isPastor = hasRole("pastor");
+  const canEdit = (a: Appointment) => isPastor || a.created_by === user?.id;
   const { toast } = useToast();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -280,7 +283,7 @@ export function AgendaTab({ churchId }: { churchId: string }) {
                       {a.responsible?.full_name || "—"}
                     </TableCell>
                     <TableCell>
-                      <Select value={a.status} onValueChange={v => handleStatusChange(a.id, v)}>
+                      <Select value={a.status} onValueChange={v => handleStatusChange(a.id, v)} disabled={!canEdit(a)}>
                         <SelectTrigger className="w-[130px] h-8">
                           <SelectValue>
                             <Badge className={statusLabels[a.status]?.color || ""}>
@@ -296,13 +299,15 @@ export function AgendaTab({ churchId }: { churchId: string }) {
                       </Select>
                     </TableCell>
                     <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="w-4 h-4" /></Button></DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => openEdit(a)}>Editar</DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(a.id)}>Excluir</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      {canEdit(a) && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="w-4 h-4" /></Button></DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => openEdit(a)}>Editar</DropdownMenuItem>
+                            <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(a.id)}>Excluir</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

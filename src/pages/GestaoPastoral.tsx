@@ -25,14 +25,15 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useDiscipleships } from "@/hooks/useDiscipleships";
-import { usePastoralVisits } from "@/hooks/usePastoralVisits";
+import { usePastoralVisits, type PastoralVisit } from "@/hooks/usePastoralVisits";
 import { usePastoralCounseling } from "@/hooks/usePastoralCounseling";
 import { todayISO, formatDateBR } from "@/lib/dateUtils";
 
 // ─── Esboços ────────────────────────────────────────────────
 function EsbocosTab({ churchId }: { churchId: string }) {
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
+  const isPastor = hasRole("pastor");
   const [outlines, setOutlines] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -128,13 +129,15 @@ function EsbocosTab({ churchId }: { churchId: string }) {
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between">
                   <CardTitle className="text-base line-clamp-2">{o.title}</CardTitle>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="w-4 h-4" /></Button></DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => openEdit(o)}>Editar</DropdownMenuItem>
-                      <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(o.id)}>Excluir</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  {(isPastor || o.created_by === user?.id) && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="w-4 h-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => openEdit(o)}>Editar</DropdownMenuItem>
+                        <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(o.id)}>Excluir</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </div>
               </CardHeader>
               <CardContent>
@@ -173,7 +176,8 @@ function EsbocosTab({ churchId }: { churchId: string }) {
 // ─── Anotações ──────────────────────────────────────────────
 function AnotacoesTab({ churchId }: { churchId: string }) {
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
+  const isPastor = hasRole("pastor");
   const [notes, setNotes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -279,13 +283,15 @@ function AnotacoesTab({ churchId }: { churchId: string }) {
                       {n.member?.full_name && <span className="text-xs text-muted-foreground">· {n.member.full_name}</span>}
                     </div>
                   </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="w-4 h-4" /></Button></DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => openEdit(n)}>Editar</DropdownMenuItem>
-                      <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(n.id)}>Excluir</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  {(isPastor || n.created_by === user?.id) && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="w-4 h-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => openEdit(n)}>Editar</DropdownMenuItem>
+                        <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(n.id)}>Excluir</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </div>
               </CardHeader>
               <CardContent>
@@ -334,17 +340,45 @@ function AnotacoesTab({ churchId }: { churchId: string }) {
 
 // ─── Discipulado Tab (wrapper) ──────────────────────────────
 function DiscipuladoTab({ churchId }: { churchId: string }) {
+  const { user, hasRole } = useAuth();
+  const isPastor = hasRole("pastor");
   const { discipleships, isLoading, createDiscipleship, updateDiscipleship, deleteDiscipleship } = useDiscipleships(churchId);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [discipleId, setDiscipleId] = useState<string | null>(null);
   const [disciplerId, setDisciplerId] = useState<string | null>(null);
 
-  const handleCreate = async () => {
-    if (!discipleId) return;
-    await createDiscipleship({ disciple_id: discipleId, discipler_id: disciplerId || undefined });
+  const canEdit = (d: any) => isPastor || d.created_by === user?.id;
+
+  const openNew = () => {
+    setEditingId(null);
     setDiscipleId(null);
     setDisciplerId(null);
+    setShowForm(true);
+  };
+
+  const openEdit = (d: any) => {
+    setEditingId(d.id);
+    setDiscipleId(d.disciple_id ?? null);
+    setDisciplerId(d.discipler_id ?? null);
+    setShowForm(true);
+  };
+
+  const closeForm = () => {
     setShowForm(false);
+    setEditingId(null);
+    setDiscipleId(null);
+    setDisciplerId(null);
+  };
+
+  const handleSave = async () => {
+    if (!discipleId) return;
+    if (editingId) {
+      await updateDiscipleship(editingId, { disciple_id: discipleId, discipler_id: disciplerId || null });
+    } else {
+      await createDiscipleship({ disciple_id: discipleId, discipler_id: disciplerId || undefined });
+    }
+    closeForm();
   };
 
   const statusLabels: Record<string, { label: string; color: string }> = {
@@ -359,12 +393,12 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Button onClick={() => setShowForm(true)}><Plus className="w-4 h-4 mr-2" /> Novo Discipulado</Button>
+        <Button onClick={openNew}><Plus className="w-4 h-4 mr-2" /> Novo Discipulado</Button>
       </div>
 
       {showForm && (
         <Card>
-          <CardHeader><CardTitle className="text-lg">Novo Discipulado</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-lg">{editingId ? "Editar Discipulado" : "Novo Discipulado"}</CardTitle></CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-2">
@@ -376,8 +410,8 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
                 <MemberAutocomplete churchId={churchId} value={disciplerId || undefined} onChange={setDisciplerId} placeholder="Quem discipulará..." />
               </div>
               <div className="flex items-end gap-2">
-                <Button onClick={handleCreate} disabled={!discipleId}><Plus className="w-4 h-4 mr-2" /> Iniciar</Button>
-                <Button variant="outline" onClick={() => setShowForm(false)}>Cancelar</Button>
+                <Button onClick={handleSave} disabled={!discipleId}><Plus className="w-4 h-4 mr-2" /> {editingId ? "Salvar" : "Iniciar"}</Button>
+                <Button variant="outline" onClick={closeForm}>Cancelar</Button>
               </div>
             </div>
           </CardContent>
@@ -408,7 +442,7 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
                     <TableCell className="font-medium">{d.disciple?.full_name || "—"}</TableCell>
                     <TableCell>{d.discipler?.full_name || "—"}</TableCell>
                     <TableCell>
-                      <Select value={d.status} onValueChange={v => updateDiscipleship(d.id, { status: v })}>
+                      <Select value={d.status} onValueChange={v => updateDiscipleship(d.id, { status: v })} disabled={!canEdit(d)}>
                         <SelectTrigger className="w-[140px]">
                           <SelectValue><Badge className={statusLabels[d.status]?.color || ""}>{statusLabels[d.status]?.label || d.status}</Badge></SelectValue>
                         </SelectTrigger>
@@ -423,9 +457,16 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
                       {d.start_date ? formatDateBR(d.start_date) : "—"}
                     </TableCell>
                     <TableCell>
-                      <Button variant="ghost" size="icon" onClick={() => deleteDiscipleship(d.id)}>
-                        <Trash2 className="w-4 h-4 text-destructive" />
-                      </Button>
+                      {canEdit(d) && (
+                        <div className="flex items-center gap-1">
+                          <Button variant="ghost" size="icon" onClick={() => openEdit(d)}>
+                            <Edit2 className="w-4 h-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => deleteDiscipleship(d.id)}>
+                            <Trash2 className="w-4 h-4 text-destructive" />
+                          </Button>
+                        </div>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -440,20 +481,56 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
 
 // ─── Visitas Tab (wrapper) ──────────────────────────────────
 function VisitasTab({ churchId }: { churchId: string }) {
-  const { visits, isLoading, createVisit, deleteVisit } = usePastoralVisits(churchId);
+  const { user, hasRole } = useAuth();
+  const isPastor = hasRole("pastor");
+  const { visits, isLoading, createVisit, updateVisit, deleteVisit } = usePastoralVisits(churchId);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({ member_id: "", visit_date: todayISO(), reason: "", notes: "" });
 
-  const handleCreate = async () => {
-    if (!form.member_id) return;
-    await createVisit({
-      member_id: form.member_id,
-      visit_date: form.visit_date,
-      reason: form.reason || undefined,
-      notes: form.notes || undefined,
-    });
+  const canEdit = (v: { created_by: string | null }) => isPastor || v.created_by === user?.id;
+
+  const openNew = () => {
+    setEditingId(null);
     setForm({ member_id: "", visit_date: todayISO(), reason: "", notes: "" });
+    setShowForm(true);
+  };
+
+  const openEdit = (v: PastoralVisit) => {
+    setEditingId(v.id);
+    setForm({
+      member_id: v.member_id || "",
+      visit_date: v.visit_date,
+      reason: v.reason || "",
+      notes: v.notes || "",
+    });
+    setShowForm(true);
+  };
+
+  const closeForm = () => {
     setShowForm(false);
+    setEditingId(null);
+    setForm({ member_id: "", visit_date: todayISO(), reason: "", notes: "" });
+  };
+
+  const handleSave = async () => {
+    if (!form.member_id) return;
+    if (editingId) {
+      await updateVisit(editingId, {
+        member_id: form.member_id || null,
+        visit_date: form.visit_date,
+        reason: form.reason || null,
+        notes: form.notes || null,
+      });
+    } else {
+      await createVisit({
+        member_id: form.member_id,
+        visit_date: form.visit_date,
+        reason: form.reason || undefined,
+        notes: form.notes || undefined,
+      });
+    }
+    closeForm();
   };
 
   if (isLoading) return <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
@@ -461,12 +538,12 @@ function VisitasTab({ churchId }: { churchId: string }) {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Button onClick={() => setShowForm(true)}><Plus className="w-4 h-4 mr-2" /> Nova Visita</Button>
+        <Button onClick={openNew}><Plus className="w-4 h-4 mr-2" /> Nova Visita</Button>
       </div>
 
       {showForm && (
         <Card>
-          <CardHeader><CardTitle className="text-lg">Registrar Visita</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-lg">{editingId ? "Editar Visita" : "Registrar Visita"}</CardTitle></CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -478,8 +555,8 @@ function VisitasTab({ churchId }: { churchId: string }) {
               <div className="space-y-2"><Label>Observações</Label><Input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} /></div>
             </div>
             <div className="flex gap-2 mt-4">
-              <Button onClick={handleCreate} disabled={!form.member_id}><Plus className="w-4 h-4 mr-2" /> Registrar</Button>
-              <Button variant="outline" onClick={() => setShowForm(false)}>Cancelar</Button>
+              <Button onClick={handleSave} disabled={!form.member_id}><Plus className="w-4 h-4 mr-2" /> {editingId ? "Salvar" : "Registrar"}</Button>
+              <Button variant="outline" onClick={closeForm}>Cancelar</Button>
             </div>
           </CardContent>
         </Card>
@@ -514,9 +591,16 @@ function VisitasTab({ churchId }: { churchId: string }) {
                     <TableCell>{v.reason || "—"}</TableCell>
                     <TableCell className="hidden md:table-cell text-sm text-muted-foreground">{v.notes || "—"}</TableCell>
                     <TableCell>
-                      <Button variant="ghost" size="icon" onClick={() => deleteVisit(v.id)}>
-                        <Trash2 className="w-4 h-4 text-destructive" />
-                      </Button>
+                      {canEdit(v) && (
+                        <div className="flex items-center gap-1">
+                          <Button variant="ghost" size="icon" onClick={() => openEdit(v)}>
+                            <Edit2 className="w-4 h-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => deleteVisit(v.id)}>
+                            <Trash2 className="w-4 h-4 text-destructive" />
+                          </Button>
+                        </div>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
