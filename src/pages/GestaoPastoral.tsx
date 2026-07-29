@@ -26,7 +26,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDiscipleships } from "@/hooks/useDiscipleships";
 import { usePastoralVisits } from "@/hooks/usePastoralVisits";
 import { usePastoralCounseling } from "@/hooks/usePastoralCounseling";
-import { todayISO } from "@/lib/dateUtils";
+import { todayISO, formatDateBR } from "@/lib/dateUtils";
 
 // ─── Esboços ────────────────────────────────────────────────
 function EsbocosTab({ churchId }: { churchId: string }) {
@@ -139,7 +139,7 @@ function EsbocosTab({ churchId }: { churchId: string }) {
               <CardContent>
                 {o.theme && <Badge variant="outline" className="mb-2">{o.theme}</Badge>}
                 {o.base_text && <p className="text-xs text-muted-foreground mb-1">📖 {o.base_text}</p>}
-                {o.sermon_date && <p className="text-xs text-muted-foreground">{new Date(o.sermon_date).toLocaleDateString("pt-BR")}</p>}
+                {o.sermon_date && <p className="text-xs text-muted-foreground">{formatDateBR(o.sermon_date)}</p>}
                 {o.content && <p className="text-sm text-muted-foreground mt-2 line-clamp-3">{o.content}</p>}
               </CardContent>
             </Card>
@@ -419,7 +419,7 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
                       </Select>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {d.start_date ? new Date(d.start_date).toLocaleDateString("pt-BR") : "—"}
+                      {d.start_date ? formatDateBR(d.start_date) : "—"}
                     </TableCell>
                     <TableCell>
                       <Button variant="ghost" size="icon" onClick={() => deleteDiscipleship(d.id)}>
@@ -506,7 +506,7 @@ function VisitasTab({ churchId }: { churchId: string }) {
                 {visits.map((v: any) => (
                   <TableRow key={v.id}>
                     <TableCell className="font-medium">{v.member?.full_name || "—"}</TableCell>
-                    <TableCell>{v.visit_date ? new Date(v.visit_date).toLocaleDateString("pt-BR") : "—"}</TableCell>
+                    <TableCell>{v.visit_date ? formatDateBR(v.visit_date) : "—"}</TableCell>
                     <TableCell>{v.reason || "—"}</TableCell>
                     <TableCell className="hidden md:table-cell text-sm text-muted-foreground">{v.notes || "—"}</TableCell>
                     <TableCell>
@@ -609,7 +609,7 @@ function GabineteTab({ churchId }: { churchId: string }) {
                   <TableRow key={s.id}>
                     <TableCell className="font-medium">{s.member?.full_name || "Não informado"}</TableCell>
                     <TableCell><Badge variant="outline">{typeLabels[s.session_type] || s.session_type}</Badge></TableCell>
-                    <TableCell>{s.session_date ? new Date(s.session_date).toLocaleDateString("pt-BR") : "—"}</TableCell>
+                    <TableCell>{s.session_date ? formatDateBR(s.session_date) : "—"}</TableCell>
                     <TableCell className="hidden md:table-cell text-sm text-muted-foreground max-w-[200px] truncate">{s.notes || "—"}</TableCell>
                     <TableCell>
                       <Button variant="ghost" size="icon" onClick={() => deleteSession(s.id)}>

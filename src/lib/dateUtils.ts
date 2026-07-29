@@ -49,3 +49,25 @@ export function today(): Date {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
+
+/**
+ * Converte uma string de coluna `date` ("YYYY-MM-DD", ou ISO completa) em um
+ * Date ancorado ao MEIO-DIA LOCAL.
+ *
+ * `new Date("2026-07-29")` é interpretado como meia-noite UTC — no Brasil
+ * (UTC-3) isso "volta" para 21h do dia anterior, exibindo a data errada.
+ * Ancorar ao meio-dia local elimina o roll-back em qualquer fuso.
+ */
+export function parseISODateLocal(iso: string): Date {
+  const [year, month, day] = iso.split("T")[0].split("-").map(Number);
+  return new Date(year, month - 1, day, 12);
+}
+
+/**
+ * Formata uma string de coluna `date` ("YYYY-MM-DD") como data pt-BR,
+ * sem o bug de fuso que exibe um dia a menos.
+ */
+export function formatDateBR(iso: string): string {
+  if (!iso) return "";
+  return parseISODateLocal(iso).toLocaleDateString("pt-BR");
+}
