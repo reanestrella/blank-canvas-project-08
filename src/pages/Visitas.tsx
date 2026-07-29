@@ -9,8 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
-import { Home, Plus, Loader2, Calendar, User, Trash2 } from "lucide-react";
-import { usePastoralVisits } from "@/hooks/usePastoralVisits";
+import { Home, Plus, Loader2, Calendar, User, Trash2, Edit2 } from "lucide-react";
+import { usePastoralVisits, type PastoralVisit } from "@/hooks/usePastoralVisits";
 import { useMembers } from "@/hooks/useMembers";
 import { useAuth } from "@/contexts/AuthContext";
 import { MemberAutocomplete } from "@/components/ui/member-autocomplete";
@@ -24,30 +24,64 @@ export default function Visitas() {
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
 
-  const { profile } = useAuth();
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const { profile, user, hasRole } = useAuth();
+  const isPastor = hasRole("pastor");
   const churchId = profile?.church_id;
-  const { visits, isLoading, createVisit, deleteVisit } = usePastoralVisits(churchId || undefined);
+  const { visits, isLoading, createVisit, updateVisit, deleteVisit } = usePastoralVisits(churchId || undefined);
   const { members } = useMembers(churchId || undefined);
+
+  const canEdit = (v: PastoralVisit) => isPastor || v.created_by === user?.id;
 
   const getMemberName = (id: string | null) => {
     if (!id) return "Não definido";
     return members.find(m => m.id === id)?.full_name || "Desconhecido";
   };
 
+  const resetForm = () => {
+    setEditingId(null);
+    setMemberId("");
+    setVisitorId("");
+    setVisitDate(todayISO());
+    setReason("");
+    setNotes("");
+  };
+
+  const openNew = () => {
+    resetForm();
+    setModalOpen(true);
+  };
+
+  const openEdit = (v: PastoralVisit) => {
+    setEditingId(v.id);
+    setMemberId(v.member_id || "");
+    setVisitorId(v.visitor_id || "");
+    setVisitDate(v.visit_date);
+    setReason(v.reason || "");
+    setNotes(v.notes || "");
+    setModalOpen(true);
+  };
+
   const handleSubmit = async () => {
-    const result = await createVisit({
-      member_id: memberId || undefined,
-      visitor_id: visitorId || undefined,
-      visit_date: visitDate,
-      reason: reason || undefined,
-      notes: notes || undefined,
-    });
+    const result = editingId
+      ? await updateVisit(editingId, {
+          member_id: memberId || null,
+          visitor_id: visitorId || null,
+          visit_date: visitDate,
+          reason: reason || null,
+          notes: notes || null,
+        })
+      : await createVisit({
+          member_id: memberId || undefined,
+          visitor_id: visitorId || undefined,
+          visit_date: visitDate,
+          reason: reason || undefined,
+          notes: notes || undefined,
+        });
     if (!result.error) {
       setModalOpen(false);
-      setMemberId("");
-      setVisitorId("");
-      setReason("");
-      setNotes("");
+      resetForm();
     }
   };
 
@@ -59,7 +93,7 @@ export default function Visitas() {
             <h1 className="text-2xl md:text-3xl font-bold">Visitas Pastorais</h1>
             <p className="text-muted-foreground">Registre e acompanhe visitas pastorais</p>
           </div>
-          <Button onClick={() => setModalOpen(true)}>
+          <Button onClick={openNew}>
             <Plus className="w-4 h-4 mr-2" />
             Nova Visita
           </Button>
@@ -74,7 +108,7 @@ export default function Visitas() {
             <Home className="w-12 h-12 text-muted-foreground mb-4" />
             <h3 className="text-lg font-medium">Nenhuma visita registrada</h3>
             <p className="text-muted-foreground mb-4">Registre a primeira visita pastoral.</p>
-            <Button onClick={() => setModalOpen(true)}>
+            <Button onClick={openNew}>
               <Plus className="w-4 h-4 mr-2" />
               Registrar Visita
             </Button>
@@ -104,9 +138,16 @@ export default function Visitas() {
                     </div>
                     {v.notes && <p className="text-sm text-muted-foreground mt-1 line-clamp-1">{v.notes}</p>}
                   </div>
-                  <Button variant="ghost" size="icon" onClick={() => deleteVisit(v.id)}>
-                    <Trash2 className="w-4 h-4 text-destructive" />
-                  </Button>
+                  {canEdit(v) && (
+                    <div className="flex items-center gap-1">
+                      <Button variant="ghost" size="icon" onClick={() => openEdit(v)}>
+                        <Edit2 className="w-4 h-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => deleteVisit(v.id)}>
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      </Button>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -117,7 +158,7 @@ export default function Visitas() {
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Registrar Visita Pastoral</DialogTitle>
+            <DialogTitle>{editingId ? "Editar Visita Pastoral" : "Registrar Visita Pastoral"}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
