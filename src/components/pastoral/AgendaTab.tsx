@@ -21,7 +21,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { ptBR } from "date-fns/locale";
 import { isSameDay } from "date-fns";
-import { todayISO } from "@/lib/dateUtils";
+import { todayISO, parseISODateLocal } from "@/lib/dateUtils";
 
 
 
@@ -103,12 +103,12 @@ export function AgendaTab({ churchId }: { churchId: string }) {
         const weekEnd = new Date(now);
         weekEnd.setDate(now.getDate() + 7);
         list = list.filter(a => {
-          const d = new Date(a.appointment_date);
+          const d = parseISODateLocal(a.appointment_date);
           return d >= new Date(now.toISOString().split("T")[0]) && d <= weekEnd;
         });
       } else if (filterPeriod === "month") {
         list = list.filter(a => {
-          const d = new Date(a.appointment_date);
+          const d = parseISODateLocal(a.appointment_date);
           return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
         });
       }

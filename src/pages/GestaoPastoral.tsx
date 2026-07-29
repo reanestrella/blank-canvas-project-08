@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -26,7 +27,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useDiscipleships } from "@/hooks/useDiscipleships";
 import { usePastoralVisits } from "@/hooks/usePastoralVisits";
 import { usePastoralCounseling } from "@/hooks/usePastoralCounseling";
-import { todayISO } from "@/lib/dateUtils";
+import { todayISO, formatDateBR } from "@/lib/dateUtils";
 
 // ─── Esboços ────────────────────────────────────────────────
 function EsbocosTab({ churchId }: { churchId: string }) {
@@ -139,7 +140,7 @@ function EsbocosTab({ churchId }: { churchId: string }) {
               <CardContent>
                 {o.theme && <Badge variant="outline" className="mb-2">{o.theme}</Badge>}
                 {o.base_text && <p className="text-xs text-muted-foreground mb-1">📖 {o.base_text}</p>}
-                {o.sermon_date && <p className="text-xs text-muted-foreground">{new Date(o.sermon_date).toLocaleDateString("pt-BR")}</p>}
+                {o.sermon_date && <p className="text-xs text-muted-foreground">{formatDateBR(o.sermon_date)}</p>}
                 {o.content && <p className="text-sm text-muted-foreground mt-2 line-clamp-3">{o.content}</p>}
               </CardContent>
             </Card>
@@ -419,7 +420,7 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
                       </Select>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {d.start_date ? new Date(d.start_date).toLocaleDateString("pt-BR") : "—"}
+                      {d.start_date ? formatDateBR(d.start_date) : "—"}
                     </TableCell>
                     <TableCell>
                       <Button variant="ghost" size="icon" onClick={() => deleteDiscipleship(d.id)}>
@@ -503,10 +504,13 @@ function VisitasTab({ churchId }: { churchId: string }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visits.map((v: any) => (
+                {visits.map((v) => (
                   <TableRow key={v.id}>
-                    <TableCell className="font-medium">{v.member?.full_name || "—"}</TableCell>
-                    <TableCell>{v.visit_date ? new Date(v.visit_date).toLocaleDateString("pt-BR") : "—"}</TableCell>
+                    <TableCell className="font-medium">
+                      <div>{v.member?.full_name || "—"}</div>
+                      {v.notes && <div className="md:hidden mt-1 text-xs font-normal text-muted-foreground line-clamp-2">{v.notes}</div>}
+                    </TableCell>
+                    <TableCell>{v.visit_date ? formatDateBR(v.visit_date) : "—"}</TableCell>
                     <TableCell>{v.reason || "—"}</TableCell>
                     <TableCell className="hidden md:table-cell text-sm text-muted-foreground">{v.notes || "—"}</TableCell>
                     <TableCell>
@@ -527,7 +531,9 @@ function VisitasTab({ churchId }: { churchId: string }) {
 
 // ─── Gabinete / Aconselhamento Tab ──────────────────────────
 function GabineteTab({ churchId }: { churchId: string }) {
-  const { sessions, isLoading, createSession, deleteSession } = usePastoralCounseling(churchId);
+  const { hasRole } = useAuth();
+  const isPastor = hasRole("pastor");
+  const { sessions, isLoading, createSession, updateSession, deleteSession } = usePastoralCounseling(churchId);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ member_id: "", session_date: todayISO(), session_type: "aconselhamento", notes: "" });
 
@@ -601,20 +607,35 @@ function GabineteTab({ churchId }: { churchId: string }) {
                   <TableHead>Tipo</TableHead>
                   <TableHead>Data</TableHead>
                   <TableHead className="hidden md:table-cell">Observações</TableHead>
+                  {isPastor && <TableHead className="whitespace-nowrap">Liberado p/ secretário</TableHead>}
                   <TableHead className="w-[50px]"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {sessions.map((s: any) => (
+                {sessions.map((s) => (
                   <TableRow key={s.id}>
-                    <TableCell className="font-medium">{s.member?.full_name || "Não informado"}</TableCell>
+                    <TableCell className="font-medium">
+                      <div>{s.member?.full_name || "Não informado"}</div>
+                      {s.notes && <div className="md:hidden mt-1 text-xs font-normal text-muted-foreground line-clamp-2">{s.notes}</div>}
+                    </TableCell>
                     <TableCell><Badge variant="outline">{typeLabels[s.session_type] || s.session_type}</Badge></TableCell>
-                    <TableCell>{s.session_date ? new Date(s.session_date).toLocaleDateString("pt-BR") : "—"}</TableCell>
+                    <TableCell>{s.session_date ? formatDateBR(s.session_date) : "—"}</TableCell>
                     <TableCell className="hidden md:table-cell text-sm text-muted-foreground max-w-[200px] truncate">{s.notes || "—"}</TableCell>
+                    {isPastor && (
+                      <TableCell>
+                        <Switch
+                          checked={!!s.secretario_pode_ver}
+                          onCheckedChange={(v) => updateSession(s.id, { secretario_pode_ver: v })}
+                          aria-label="Liberar atendimento para o secretário"
+                        />
+                      </TableCell>
+                    )}
                     <TableCell>
-                      <Button variant="ghost" size="icon" onClick={() => deleteSession(s.id)}>
-                        <Trash2 className="w-4 h-4 text-destructive" />
-                      </Button>
+                      {isPastor && (
+                        <Button variant="ghost" size="icon" onClick={() => deleteSession(s.id)}>
+                          <Trash2 className="w-4 h-4 text-destructive" />
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

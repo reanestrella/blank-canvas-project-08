@@ -14,7 +14,7 @@ import { usePastoralVisits } from "@/hooks/usePastoralVisits";
 import { useMembers } from "@/hooks/useMembers";
 import { useAuth } from "@/contexts/AuthContext";
 import { MemberAutocomplete } from "@/components/ui/member-autocomplete";
-import { todayISO } from "@/lib/dateUtils";
+import { todayISO, formatDateBR } from "@/lib/dateUtils";
 
 export default function Visitas() {
   const [modalOpen, setModalOpen] = useState(false);
@@ -95,7 +95,7 @@ export default function Visitas() {
                     <div className="flex items-center gap-4 text-sm text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <Calendar className="w-3 h-3" />
-                        {new Date(v.visit_date).toLocaleDateString("pt-BR")}
+                        {formatDateBR(v.visit_date)}
                       </span>
                       <span className="flex items-center gap-1">
                         <User className="w-3 h-3" />
