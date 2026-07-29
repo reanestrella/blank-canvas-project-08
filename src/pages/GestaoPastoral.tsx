@@ -505,7 +505,10 @@ function VisitasTab({ churchId }: { churchId: string }) {
               <TableBody>
                 {visits.map((v) => (
                   <TableRow key={v.id}>
-                    <TableCell className="font-medium">{v.member?.full_name || "—"}</TableCell>
+                    <TableCell className="font-medium">
+                      <div>{v.member?.full_name || "—"}</div>
+                      {v.notes && <div className="md:hidden mt-1 text-xs font-normal text-muted-foreground line-clamp-2">{v.notes}</div>}
+                    </TableCell>
                     <TableCell>{v.visit_date ? formatDateBR(v.visit_date) : "—"}</TableCell>
                     <TableCell>{v.reason || "—"}</TableCell>
                     <TableCell className="hidden md:table-cell text-sm text-muted-foreground">{v.notes || "—"}</TableCell>
@@ -607,7 +610,10 @@ function GabineteTab({ churchId }: { churchId: string }) {
               <TableBody>
                 {sessions.map((s) => (
                   <TableRow key={s.id}>
-                    <TableCell className="font-medium">{s.member?.full_name || "Não informado"}</TableCell>
+                    <TableCell className="font-medium">
+                      <div>{s.member?.full_name || "Não informado"}</div>
+                      {s.notes && <div className="md:hidden mt-1 text-xs font-normal text-muted-foreground line-clamp-2">{s.notes}</div>}
+                    </TableCell>
                     <TableCell><Badge variant="outline">{typeLabels[s.session_type] || s.session_type}</Badge></TableCell>
                     <TableCell>{s.session_date ? formatDateBR(s.session_date) : "—"}</TableCell>
                     <TableCell className="hidden md:table-cell text-sm text-muted-foreground max-w-[200px] truncate">{s.notes || "—"}</TableCell>
