@@ -503,7 +503,7 @@ function VisitasTab({ churchId }: { churchId: string }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visits.map((v: any) => (
+                {visits.map((v) => (
                   <TableRow key={v.id}>
                     <TableCell className="font-medium">{v.member?.full_name || "—"}</TableCell>
                     <TableCell>{v.visit_date ? formatDateBR(v.visit_date) : "—"}</TableCell>
@@ -605,7 +605,7 @@ function GabineteTab({ churchId }: { churchId: string }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {sessions.map((s: any) => (
+                {sessions.map((s) => (
                   <TableRow key={s.id}>
                     <TableCell className="font-medium">{s.member?.full_name || "Não informado"}</TableCell>
                     <TableCell><Badge variant="outline">{typeLabels[s.session_type] || s.session_type}</Badge></TableCell>

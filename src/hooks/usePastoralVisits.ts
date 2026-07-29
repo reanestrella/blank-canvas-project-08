@@ -13,6 +13,7 @@ export interface PastoralVisit {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  member?: { full_name: string } | null;
 }
 
 export interface CreatePastoralVisitData {
@@ -34,7 +35,7 @@ export function usePastoralVisits(churchId?: string) {
       setIsLoading(true);
       const { data, error } = await supabase
         .from("pastoral_visits")
-        .select("*")
+        .select("*, member:members!pastoral_visits_member_id_fkey(full_name)")
         .eq("church_id", churchId)
         .order("visit_date", { ascending: false });
       if (error) throw error;
@@ -52,7 +53,7 @@ export function usePastoralVisits(churchId?: string) {
       const { data: newItem, error } = await supabase
         .from("pastoral_visits")
         .insert([{ ...data, church_id: churchId }])
-        .select()
+        .select("*, member:members!pastoral_visits_member_id_fkey(full_name)")
         .single();
       if (error) throw error;
       setVisits(prev => [newItem as PastoralVisit, ...prev]);

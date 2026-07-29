@@ -14,6 +14,7 @@ export interface PastoralCounseling {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  member?: { full_name: string } | null;
 }
 
 export interface CreateCounselingData {
@@ -36,7 +37,7 @@ export function usePastoralCounseling(churchId?: string) {
       setIsLoading(true);
       const { data, error } = await supabase
         .from("pastoral_counseling")
-        .select("*")
+        .select("*, member:members!pastoral_counseling_member_id_fkey(full_name)")
         .eq("church_id", churchId)
         .order("session_date", { ascending: false });
       if (error) throw error;
@@ -54,7 +55,7 @@ export function usePastoralCounseling(churchId?: string) {
       const { data: newItem, error } = await supabase
         .from("pastoral_counseling")
         .insert([{ ...data, church_id: churchId }])
-        .select()
+        .select("*, member:members!pastoral_counseling_member_id_fkey(full_name)")
         .single();
       if (error) throw error;
       setSessions(prev => [newItem as PastoralCounseling, ...prev]);
