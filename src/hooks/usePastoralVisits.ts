@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
 
 export interface PastoralVisit {
   id: string;
@@ -28,6 +29,7 @@ export function usePastoralVisits(churchId?: string) {
   const [visits, setVisits] = useState<PastoralVisit[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
+  const { user } = useAuth();
 
   const fetchVisits = async () => {
     if (!churchId) return;
@@ -52,13 +54,34 @@ export function usePastoralVisits(churchId?: string) {
     try {
       const { data: newItem, error } = await supabase
         .from("pastoral_visits")
-        .insert([{ ...data, church_id: churchId }])
+        .insert([{ ...data, church_id: churchId, created_by: user?.id }])
         .select("*, member:members!pastoral_visits_member_id_fkey(full_name)")
         .single();
       if (error) throw error;
       setVisits(prev => [newItem as PastoralVisit, ...prev]);
       toast({ title: "Sucesso", description: "Visita registrada!" });
       return { data: newItem as PastoralVisit, error: null };
+    } catch (error: any) {
+      toast({ title: "Erro", description: error.message, variant: "destructive" });
+      return { data: null, error };
+    }
+  };
+
+  const updateVisit = async (
+    id: string,
+    patch: Partial<Pick<PastoralVisit, "member_id" | "visitor_id" | "visit_date" | "reason" | "notes">>,
+  ) => {
+    try {
+      const { data: updated, error } = await supabase
+        .from("pastoral_visits")
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .select("*, member:members!pastoral_visits_member_id_fkey(full_name)")
+        .single();
+      if (error) throw error;
+      setVisits(prev => prev.map(v => (v.id === id ? (updated as PastoralVisit) : v)));
+      toast({ title: "Sucesso", description: "Visita atualizada!" });
+      return { data: updated as PastoralVisit, error: null };
     } catch (error: any) {
       toast({ title: "Erro", description: error.message, variant: "destructive" });
       return { data: null, error };
@@ -80,5 +103,5 @@ export function usePastoralVisits(churchId?: string) {
 
   useEffect(() => { fetchVisits(); }, [churchId]);
 
-  return { visits, isLoading, createVisit, deleteVisit, fetchVisits };
+  return { visits, isLoading, createVisit, updateVisit, deleteVisit, fetchVisits };
 }
