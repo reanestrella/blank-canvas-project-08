@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
 
 export interface Discipleship {
   id: string;
@@ -36,6 +37,7 @@ export function useDiscipleships(churchId?: string) {
   const [discipleships, setDiscipleships] = useState<Discipleship[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
+  const { user } = useAuth();
 
   const fetchDiscipleships = async () => {
     if (!churchId) return;
@@ -60,7 +62,7 @@ export function useDiscipleships(churchId?: string) {
     try {
       const { data: newItem, error } = await supabase
         .from("discipleships")
-        .insert([{ ...data, church_id: churchId }])
+        .insert([{ ...data, church_id: churchId, created_by: user?.id }])
         .select(DISCIPLESHIP_SELECT)
         .single();
       if (error) throw error;
@@ -73,7 +75,10 @@ export function useDiscipleships(churchId?: string) {
     }
   };
 
-  const updateDiscipleship = async (id: string, data: Partial<CreateDiscipleshipData>) => {
+  const updateDiscipleship = async (
+    id: string,
+    data: Partial<Pick<Discipleship, "disciple_id" | "discipler_id" | "start_date" | "end_date" | "status" | "notes">>,
+  ) => {
     try {
       const { data: updated, error } = await supabase
         .from("discipleships")
