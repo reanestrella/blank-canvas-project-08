@@ -12,6 +12,7 @@ import {
 import { Home, Plus, Loader2, Calendar, User, Trash2, Edit2 } from "lucide-react";
 import { usePastoralVisits, type PastoralVisit } from "@/hooks/usePastoralVisits";
 import { RecordDetailsModal } from "@/components/pastoral/RecordDetailsModal";
+import { onActivate } from "@/lib/a11y";
 import { useMembers } from "@/hooks/useMembers";
 import { useAuth } from "@/contexts/AuthContext";
 import { MemberAutocomplete } from "@/components/ui/member-autocomplete";
@@ -118,7 +119,15 @@ export default function Visitas() {
         ) : (
           <div className="space-y-3">
             {visits.map(v => (
-              <Card key={v.id} className="hover:shadow-md transition-all cursor-pointer" onClick={() => setViewing(v)}>
+              <Card
+                key={v.id}
+                className="hover:shadow-md transition-all cursor-pointer"
+                role="button"
+                tabIndex={0}
+                aria-label={`Ver detalhes da visita de ${getMemberName(v.member_id)}`}
+                onClick={() => setViewing(v)}
+                onKeyDown={onActivate(() => setViewing(v))}
+              >
                 <CardContent className="p-4 flex items-center gap-4">
                   <div className="p-3 rounded-lg bg-primary/10">
                     <Home className="w-5 h-5 text-primary" />

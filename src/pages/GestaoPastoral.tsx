@@ -29,6 +29,7 @@ import { usePastoralVisits, type PastoralVisit } from "@/hooks/usePastoralVisits
 import { usePastoralCounseling, type PastoralCounseling } from "@/hooks/usePastoralCounseling";
 import { todayISO, formatDateBR } from "@/lib/dateUtils";
 import { RecordDetailsModal } from "@/components/pastoral/RecordDetailsModal";
+import { onActivate } from "@/lib/a11y";
 
 // ─── Esboços ────────────────────────────────────────────────
 function EsbocosTab({ churchId }: { churchId: string }) {
@@ -440,7 +441,14 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
               </TableHeader>
               <TableBody>
                 {discipleships.map((d: any) => (
-                  <TableRow key={d.id} className="cursor-pointer" onClick={() => setViewing(d)}>
+                  <TableRow
+                    key={d.id}
+                    className="cursor-pointer"
+                    tabIndex={0}
+                    aria-label={`Ver detalhes do discipulado de ${d.disciple?.full_name || "discípulo"}`}
+                    onClick={() => setViewing(d)}
+                    onKeyDown={onActivate(() => setViewing(d))}
+                  >
                     <TableCell className="font-medium">{d.disciple?.full_name || "—"}</TableCell>
                     <TableCell>{d.discipler?.full_name || "—"}</TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
@@ -601,7 +609,14 @@ function VisitasTab({ churchId }: { churchId: string }) {
               </TableHeader>
               <TableBody>
                 {visits.map((v) => (
-                  <TableRow key={v.id} className="cursor-pointer" onClick={() => setViewing(v)}>
+                  <TableRow
+                    key={v.id}
+                    className="cursor-pointer"
+                    tabIndex={0}
+                    aria-label={`Ver detalhes da visita de ${v.member?.full_name || "membro"}`}
+                    onClick={() => setViewing(v)}
+                    onKeyDown={onActivate(() => setViewing(v))}
+                  >
                     <TableCell className="font-medium">
                       <div>{v.member?.full_name || "—"}</div>
                       {v.notes && <div className="md:hidden mt-1 text-xs font-normal text-muted-foreground line-clamp-2">{v.notes}</div>}
@@ -732,7 +747,14 @@ function GabineteTab({ churchId }: { churchId: string }) {
               </TableHeader>
               <TableBody>
                 {sessions.map((s) => (
-                  <TableRow key={s.id} className="cursor-pointer" onClick={() => setViewing(s)}>
+                  <TableRow
+                    key={s.id}
+                    className="cursor-pointer"
+                    tabIndex={0}
+                    aria-label={`Ver detalhes do atendimento de ${s.member?.full_name || "membro"}`}
+                    onClick={() => setViewing(s)}
+                    onKeyDown={onActivate(() => setViewing(s))}
+                  >
                     <TableCell className="font-medium">
                       <div>{s.member?.full_name || "Não informado"}</div>
                       {s.notes && <div className="md:hidden mt-1 text-xs font-normal text-muted-foreground line-clamp-2">{s.notes}</div>}
