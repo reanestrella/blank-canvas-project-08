@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Home, Plus, Loader2, Calendar, User, Trash2, Edit2 } from "lucide-react";
 import { usePastoralVisits, type PastoralVisit } from "@/hooks/usePastoralVisits";
+import { RecordDetailsModal } from "@/components/pastoral/RecordDetailsModal";
 import { useMembers } from "@/hooks/useMembers";
 import { useAuth } from "@/contexts/AuthContext";
 import { MemberAutocomplete } from "@/components/ui/member-autocomplete";
@@ -25,6 +26,7 @@ export default function Visitas() {
   const [notes, setNotes] = useState("");
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<PastoralVisit | null>(null);
 
   const { profile, user, hasRole } = useAuth();
   const isPastor = hasRole("pastor");
@@ -116,7 +118,7 @@ export default function Visitas() {
         ) : (
           <div className="space-y-3">
             {visits.map(v => (
-              <Card key={v.id} className="hover:shadow-md transition-all">
+              <Card key={v.id} className="hover:shadow-md transition-all cursor-pointer" onClick={() => setViewing(v)}>
                 <CardContent className="p-4 flex items-center gap-4">
                   <div className="p-3 rounded-lg bg-primary/10">
                     <Home className="w-5 h-5 text-primary" />
@@ -139,7 +141,7 @@ export default function Visitas() {
                     {v.notes && <p className="text-sm text-muted-foreground mt-1 line-clamp-1">{v.notes}</p>}
                   </div>
                   {canEdit(v) && (
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                       <Button variant="ghost" size="icon" onClick={() => openEdit(v)}>
                         <Edit2 className="w-4 h-4" />
                       </Button>
@@ -190,6 +192,21 @@ export default function Visitas() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <RecordDetailsModal
+        open={!!viewing}
+        onOpenChange={(o) => !o && setViewing(null)}
+        title="Detalhes da Visita"
+        fields={viewing ? [
+          { label: "Membro", value: getMemberName(viewing.member_id) },
+          { label: "Responsável", value: getMemberName(viewing.visitor_id) },
+          { label: "Data", value: viewing.visit_date ? formatDateBR(viewing.visit_date) : "" },
+          { label: "Motivo", value: viewing.reason },
+          { label: "Observações", value: viewing.notes },
+        ] : []}
+        canEdit={viewing ? canEdit(viewing) : false}
+        onEdit={viewing ? () => { openEdit(viewing); setViewing(null); } : undefined}
+      />
     </AppLayout>
   );
 }
