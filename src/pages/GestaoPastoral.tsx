@@ -24,10 +24,11 @@ import { AgendaTab } from "@/components/pastoral/AgendaTab";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { useDiscipleships } from "@/hooks/useDiscipleships";
+import { useDiscipleships, type Discipleship } from "@/hooks/useDiscipleships";
 import { usePastoralVisits, type PastoralVisit } from "@/hooks/usePastoralVisits";
-import { usePastoralCounseling } from "@/hooks/usePastoralCounseling";
+import { usePastoralCounseling, type PastoralCounseling } from "@/hooks/usePastoralCounseling";
 import { todayISO, formatDateBR } from "@/lib/dateUtils";
+import { RecordDetailsModal } from "@/components/pastoral/RecordDetailsModal";
 
 // ─── Esboços ────────────────────────────────────────────────
 function EsbocosTab({ churchId }: { churchId: string }) {
@@ -347,6 +348,7 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [discipleId, setDiscipleId] = useState<string | null>(null);
   const [disciplerId, setDisciplerId] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<Discipleship | null>(null);
 
   const canEdit = (d: any) => isPastor || d.created_by === user?.id;
 
@@ -438,10 +440,10 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
               </TableHeader>
               <TableBody>
                 {discipleships.map((d: any) => (
-                  <TableRow key={d.id}>
+                  <TableRow key={d.id} className="cursor-pointer" onClick={() => setViewing(d)}>
                     <TableCell className="font-medium">{d.disciple?.full_name || "—"}</TableCell>
                     <TableCell>{d.discipler?.full_name || "—"}</TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <Select value={d.status} onValueChange={v => updateDiscipleship(d.id, { status: v })} disabled={!canEdit(d)}>
                         <SelectTrigger className="w-[140px]">
                           <SelectValue><Badge className={statusLabels[d.status]?.color || ""}>{statusLabels[d.status]?.label || d.status}</Badge></SelectValue>
@@ -456,7 +458,7 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
                     <TableCell className="text-sm text-muted-foreground">
                       {d.start_date ? formatDateBR(d.start_date) : "—"}
                     </TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       {canEdit(d) && (
                         <div className="flex items-center gap-1">
                           <Button variant="ghost" size="icon" onClick={() => openEdit(d)}>
@@ -475,6 +477,22 @@ function DiscipuladoTab({ churchId }: { churchId: string }) {
           </CardContent>
         </Card>
       )}
+
+      <RecordDetailsModal
+        open={!!viewing}
+        onOpenChange={(o) => !o && setViewing(null)}
+        title="Detalhes do Discipulado"
+        fields={viewing ? [
+          { label: "Discípulo", value: viewing.disciple?.full_name },
+          { label: "Discipulador", value: viewing.discipler?.full_name },
+          { label: "Status", value: statusLabels[viewing.status]?.label || viewing.status },
+          { label: "Início", value: viewing.start_date ? formatDateBR(viewing.start_date) : "" },
+          { label: "Fim", value: viewing.end_date ? formatDateBR(viewing.end_date) : "" },
+          { label: "Notas", value: viewing.notes },
+        ] : []}
+        canEdit={viewing ? canEdit(viewing) : false}
+        onEdit={viewing ? () => { openEdit(viewing); setViewing(null); } : undefined}
+      />
     </div>
   );
 }
@@ -487,6 +505,7 @@ function VisitasTab({ churchId }: { churchId: string }) {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({ member_id: "", visit_date: todayISO(), reason: "", notes: "" });
+  const [viewing, setViewing] = useState<PastoralVisit | null>(null);
 
   const canEdit = (v: { created_by: string | null }) => isPastor || v.created_by === user?.id;
 
@@ -582,7 +601,7 @@ function VisitasTab({ churchId }: { churchId: string }) {
               </TableHeader>
               <TableBody>
                 {visits.map((v) => (
-                  <TableRow key={v.id}>
+                  <TableRow key={v.id} className="cursor-pointer" onClick={() => setViewing(v)}>
                     <TableCell className="font-medium">
                       <div>{v.member?.full_name || "—"}</div>
                       {v.notes && <div className="md:hidden mt-1 text-xs font-normal text-muted-foreground line-clamp-2">{v.notes}</div>}
@@ -590,7 +609,7 @@ function VisitasTab({ churchId }: { churchId: string }) {
                     <TableCell>{v.visit_date ? formatDateBR(v.visit_date) : "—"}</TableCell>
                     <TableCell>{v.reason || "—"}</TableCell>
                     <TableCell className="hidden md:table-cell text-sm text-muted-foreground">{v.notes || "—"}</TableCell>
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       {canEdit(v) && (
                         <div className="flex items-center gap-1">
                           <Button variant="ghost" size="icon" onClick={() => openEdit(v)}>
@@ -609,6 +628,21 @@ function VisitasTab({ churchId }: { churchId: string }) {
           </CardContent>
         </Card>
       )}
+
+      <RecordDetailsModal
+        open={!!viewing}
+        onOpenChange={(o) => !o && setViewing(null)}
+        title="Detalhes da Visita"
+        fields={viewing ? [
+          { label: "Membro", value: viewing.member?.full_name },
+          { label: "Responsável", value: viewing.visitor?.full_name },
+          { label: "Data", value: viewing.visit_date ? formatDateBR(viewing.visit_date) : "" },
+          { label: "Motivo", value: viewing.reason },
+          { label: "Observações", value: viewing.notes },
+        ] : []}
+        canEdit={viewing ? canEdit(viewing) : false}
+        onEdit={viewing ? () => { openEdit(viewing); setViewing(null); } : undefined}
+      />
     </div>
   );
 }
@@ -620,6 +654,7 @@ function GabineteTab({ churchId }: { churchId: string }) {
   const { sessions, isLoading, createSession, updateSession, deleteSession } = usePastoralCounseling(churchId);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ member_id: "", session_date: todayISO(), session_type: "aconselhamento", notes: "" });
+  const [viewing, setViewing] = useState<PastoralCounseling | null>(null);
 
   const handleCreate = async () => {
     await createSession({
@@ -697,7 +732,7 @@ function GabineteTab({ churchId }: { churchId: string }) {
               </TableHeader>
               <TableBody>
                 {sessions.map((s) => (
-                  <TableRow key={s.id}>
+                  <TableRow key={s.id} className="cursor-pointer" onClick={() => setViewing(s)}>
                     <TableCell className="font-medium">
                       <div>{s.member?.full_name || "Não informado"}</div>
                       {s.notes && <div className="md:hidden mt-1 text-xs font-normal text-muted-foreground line-clamp-2">{s.notes}</div>}
@@ -706,7 +741,7 @@ function GabineteTab({ churchId }: { churchId: string }) {
                     <TableCell>{s.session_date ? formatDateBR(s.session_date) : "—"}</TableCell>
                     <TableCell className="hidden md:table-cell text-sm text-muted-foreground max-w-[200px] truncate">{s.notes || "—"}</TableCell>
                     {isPastor && (
-                      <TableCell>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
                         <Switch
                           checked={!!s.secretario_pode_ver}
                           onCheckedChange={(v) => updateSession(s.id, { secretario_pode_ver: v })}
@@ -714,7 +749,7 @@ function GabineteTab({ churchId }: { churchId: string }) {
                         />
                       </TableCell>
                     )}
-                    <TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       {isPastor && (
                         <Button variant="ghost" size="icon" onClick={() => deleteSession(s.id)}>
                           <Trash2 className="w-4 h-4 text-destructive" />
@@ -728,6 +763,20 @@ function GabineteTab({ churchId }: { churchId: string }) {
           </CardContent>
         </Card>
       )}
+
+      <RecordDetailsModal
+        open={!!viewing}
+        onOpenChange={(o) => !o && setViewing(null)}
+        title="Detalhes do Atendimento"
+        fields={viewing ? [
+          { label: "Membro", value: viewing.member?.full_name || "Não informado" },
+          { label: "Tipo", value: typeLabels[viewing.session_type] || viewing.session_type },
+          { label: "Data", value: viewing.session_date ? formatDateBR(viewing.session_date) : "" },
+          { label: "Observações", value: viewing.notes },
+          { label: "Privado", value: viewing.is_private ? "Sim" : "Não" },
+          { label: "Liberado p/ secretário", value: viewing.secretario_pode_ver ? "Sim" : "Não" },
+        ] : []}
+      />
     </div>
   );
 }
