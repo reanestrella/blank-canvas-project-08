@@ -1,9 +1,10 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -39,7 +40,7 @@ import {
 import {
   Search, Plus, Filter, MoreHorizontal, Users, UserPlus, Heart,
   Droplets, Download, Loader2, Eye, UserCheck, Baby, Upload, Smartphone, Trash2, AlertTriangle,
-  FileText, Printer, Cake, ChevronLeft, ChevronRight,
+  FileText, Printer, Cake, ChevronLeft, ChevronRight, X,
 } from "lucide-react";
 import { exportToPdf } from "@/lib/pdfExport";
 import { supabase } from "@/integrations/supabase/client";
@@ -69,6 +70,14 @@ const statusConfig = {
   discipulador: { label: "Discipulador", color: "bg-chart-consolidacao text-white" },
 };
 
+// Status disponíveis na alteração em massa (mesmos valores aceitos na importação).
+type BulkStatus = "membro" | "visitante" | "novo_convertido";
+const BULK_STATUS_OPTIONS: { value: BulkStatus; label: string }[] = [
+  { value: "membro", label: "Membro" },
+  { value: "visitante", label: "Visitante" },
+  { value: "novo_convertido", label: "Decidido" },
+];
+
 const networkConfig: Record<string, { label: string; icon: any; color: string }> = {
   homens: { label: "Homens", icon: Users, color: "text-primary" },
   mulheres: { label: "Mulheres", icon: UserCheck, color: "text-secondary" },
@@ -95,8 +104,15 @@ export default function Secretaria() {
   const [resetting, setResetting] = useState(false);
   const [birthdayMonth, setBirthdayMonth] = useState(now.getMonth());
 
-  const { profile, church } = useAuth();
+  // Seleção em massa
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [pendingBulkStatus, setPendingBulkStatus] = useState<BulkStatus | null>(null);
+  const [bulkUpdating, setBulkUpdating] = useState(false);
+
+  const { profile, church, hasAnyRole } = useAuth();
   const churchId = profile?.church_id;
+  // A RLS de UPDATE em members permite apenas admin/pastor e secretário.
+  const canBulkEdit = hasAnyRole("pastor", "secretario");
   const { congregations, selectedCongregation, setSelectedCongregation } = useCongregations(churchId || undefined);
   const { members, isLoading, createMember, updateMember, deleteMember, fetchMembers } = useMembers(churchId || undefined);
   const { count: appUsersCount } = useAppUsersCount(churchId);
@@ -177,6 +193,58 @@ export default function Secretaria() {
       return matchesSearch && matchesTab && matchesNetwork && matchesCongregation && matchesPeriod;
     });
   }, [members, searchTerm, activeTab, networkFilter, selectedCongregation, periodMode, filterMonth, filterYear]);
+
+  // Troca de aba/filtro/busca invalida a seleção (os itens visíveis mudaram).
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [activeTab, searchTerm, networkFilter, selectedCongregation, periodMode, filterMonth, filterYear]);
+
+  const selectedCount = selectedIds.size;
+  const allVisibleSelected = filteredMembers.length > 0 && filteredMembers.every((m) => selectedIds.has(m.id));
+  const someVisibleSelected = filteredMembers.some((m) => selectedIds.has(m.id));
+
+  const toggleMember = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllVisible = () => {
+    setSelectedIds((prev) => {
+      if (filteredMembers.every((m) => prev.has(m.id))) return new Set();
+      return new Set(filteredMembers.map((m) => m.id));
+    });
+  };
+
+  const handleBulkStatusChange = async () => {
+    if (!pendingBulkStatus || selectedCount === 0) return;
+    const ids = Array.from(selectedIds);
+    const label = BULK_STATUS_OPTIONS.find((o) => o.value === pendingBulkStatus)?.label ?? pendingBulkStatus;
+    setBulkUpdating(true);
+    try {
+      // Update em lote (um único request) para não disparar N toasts do useMembers.
+      const { error } = await supabase
+        .from("members")
+        .update({ spiritual_status: pendingBulkStatus })
+        .in("id", ids);
+      if (error) throw error;
+      toast.success(
+        ids.length === 1
+          ? `1 pessoa alterada para ${label}.`
+          : `${ids.length} pessoas alteradas para ${label}.`,
+      );
+      setSelectedIds(new Set());
+      setPendingBulkStatus(null);
+      await fetchMembers();
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível alterar o status.");
+    } finally {
+      setBulkUpdating(false);
+    }
+  };
 
   const MONTHS = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 
@@ -556,6 +624,17 @@ export default function Secretaria() {
                   <Table>
                     <TableHeader>
                       <TableRow>
+                        {canBulkEdit && (
+                          <TableHead className="w-[40px]">
+                            <Checkbox
+                              checked={
+                                allVisibleSelected ? true : someVisibleSelected ? "indeterminate" : false
+                              }
+                              onCheckedChange={toggleAllVisible}
+                              aria-label="Selecionar todos os visíveis"
+                            />
+                          </TableHead>
+                        )}
                         <TableHead>Pessoa</TableHead>
                         <TableHead className="hidden md:table-cell">Contato</TableHead>
                         <TableHead>Tipo</TableHead>
@@ -566,7 +645,21 @@ export default function Secretaria() {
                     </TableHeader>
                     <TableBody>
                       {filteredMembers.map((member) => (
-                        <TableRow key={member.id} className={`hover:bg-muted/50 ${!member.is_active ? "opacity-50" : ""}`}>
+                        <TableRow
+                          key={member.id}
+                          className={`hover:bg-muted/50 ${!member.is_active ? "opacity-50" : ""} ${
+                            selectedIds.has(member.id) ? "bg-primary/5" : ""
+                          }`}
+                        >
+                          {canBulkEdit && (
+                            <TableCell>
+                              <Checkbox
+                                checked={selectedIds.has(member.id)}
+                                onCheckedChange={() => toggleMember(member.id)}
+                                aria-label={`Selecionar ${member.full_name}`}
+                              />
+                            </TableCell>
+                          )}
                           <TableCell>
                             <div className="flex items-center gap-3">
                               <Avatar>
@@ -801,6 +894,77 @@ export default function Secretaria() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Barra de ações em massa */}
+      {canBulkEdit && selectedCount > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-xl">
+          <div className="card-elevated bg-background border shadow-xl rounded-lg p-3 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-sm font-medium">
+              {selectedCount === 1 ? "1 pessoa selecionada" : `${selectedCount} pessoas selecionadas`}
+            </span>
+            <div className="flex items-center gap-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" disabled={bulkUpdating}>
+                    {bulkUpdating && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                    Alterar status para
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {BULK_STATUS_OPTIONS.map((opt) => (
+                    <DropdownMenuItem key={opt.value} onClick={() => setPendingBulkStatus(opt.value)}>
+                      {opt.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedIds(new Set())}
+                disabled={bulkUpdating}
+              >
+                <X className="w-4 h-4 mr-1" />
+                Cancelar seleção
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmação da alteração em massa */}
+      <AlertDialog
+        open={!!pendingBulkStatus}
+        onOpenChange={(open) => !open && !bulkUpdating && setPendingBulkStatus(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Alterar status espiritual</AlertDialogTitle>
+            <AlertDialogDescription>
+              {selectedCount === 1
+                ? "1 pessoa terá o status alterado para "
+                : `${selectedCount} pessoas terão o status alterado para `}
+              <strong>
+                {BULK_STATUS_OPTIONS.find((o) => o.value === pendingBulkStatus)?.label ?? ""}
+              </strong>
+              . Deseja continuar?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={bulkUpdating}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                handleBulkStatusChange();
+              }}
+              disabled={bulkUpdating}
+            >
+              {bulkUpdating && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Confirmar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Member Modal */}
       <MemberModal

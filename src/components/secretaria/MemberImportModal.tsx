@@ -20,12 +20,15 @@ interface MemberImportModalProps {
   onImportDone: () => void;
 }
 
+type SpiritualStatus = "membro" | "visitante" | "novo_convertido";
+
 interface ParsedRow {
   full_name: string;
   email: string;
   phone: string;
   mobile: string;
   title: string;
+  spiritual_status: SpiritualStatus;
   error?: string;
   isDuplicate?: boolean;
 }
@@ -34,6 +37,47 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function normalizePhone(p: string): string {
   return p.replace(/\D/g, "");
+}
+
+// Remove acentos e normaliza caixa/espaços para comparação tolerante.
+function normalizeKey(v: string): string {
+  return v
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+const STATUS_LABELS: Record<SpiritualStatus, string> = {
+  membro: "Membro",
+  visitante: "Visitante",
+  novo_convertido: "Decidido",
+};
+
+// Valores aceitos na planilha (já normalizados) -> valor do banco.
+const STATUS_MAP: Record<string, SpiritualStatus> = {
+  membro: "membro",
+  membros: "membro",
+  visitante: "visitante",
+  visitantes: "visitante",
+  decidido: "novo_convertido",
+  decididos: "novo_convertido",
+  "novo convertido": "novo_convertido",
+  novo_convertido: "novo_convertido",
+};
+
+// Coluna ausente, vazia ou com valor desconhecido -> mantém o default histórico.
+function parseStatus(raw: string): SpiritualStatus {
+  return STATUS_MAP[normalizeKey(raw)] ?? "visitante";
+}
+
+// Lê a coluna de status independente de acentuação/caixa do header.
+function readStatusCell(row: Record<string, unknown>): string {
+  const key = Object.keys(row).find((k) => {
+    const n = normalizeKey(k);
+    return n === "status" || n === "status espiritual";
+  });
+  return key ? String(row[key] ?? "") : "";
 }
 
 export function MemberImportModal({
@@ -45,13 +89,20 @@ export function MemberImportModal({
 }: MemberImportModalProps) {
   const [rows, setRows] = useState<ParsedRow[]>([]);
   const [importing, setImporting] = useState(false);
-  const [result, setResult] = useState<{ imported: number; skipped: number; errors: number } | null>(null);
+  const [result, setResult] = useState<{
+    imported: number;
+    skipped: number;
+    errors: number;
+    byStatus: Record<SpiritualStatus, number>;
+  } | null>(null);
   const { toast } = useToast();
 
   const downloadTemplate = () => {
     const ws = XLSX.utils.aoa_to_sheet([
-      ["Nome", "E-mail 1", "Telefone 1", "Celular 1", "Título"],
-      ["João Silva", "joao@email.com", "(11) 3333-4444", "(11) 99999-8888", "Diácono"],
+      ["Nome", "E-mail 1", "Telefone 1", "Celular 1", "Título", "Status"],
+      ["João Silva", "joao@email.com", "(11) 3333-4444", "(11) 99999-8888", "Diácono", "Membro"],
+      ["Maria Souza", "maria@email.com", "", "(11) 98888-7777", "", "Decidido"],
+      ["Pedro Lima", "", "", "(11) 97777-6666", "", "Visitante"],
     ]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Membros");
@@ -81,6 +132,7 @@ export function MemberImportModal({
       const phone = String(row["Telefone 1"] || row["telefone"] || row["Telefone"] || "").trim();
       const mobile = String(row["Celular 1"] || row["celular"] || row["Celular"] || "").trim();
       const title = String(row["Título"] || row["titulo"] || row["Titulo"] || "").trim();
+      const spiritual_status = parseStatus(readStatusCell(row));
 
       let error = "";
       let isDuplicate = false;
@@ -105,7 +157,7 @@ export function MemberImportModal({
         isDuplicate = true;
       }
 
-      return { full_name, email, phone, mobile, title, error, isDuplicate };
+      return { full_name, email, phone, mobile, title, spiritual_status, error, isDuplicate };
     });
 
     setRows(parsed);
@@ -131,6 +183,7 @@ export function MemberImportModal({
     setImporting(true);
     let imported = 0;
     let errors = 0;
+    const byStatus: Record<SpiritualStatus, number> = { membro: 0, visitante: 0, novo_convertido: 0 };
 
     // Batch insert in chunks of 50
     const chunks: ParsedRow[][] = [];
@@ -145,6 +198,8 @@ export function MemberImportModal({
         email: r.email || null,
         phone: r.phone || r.mobile || null,
         notes: r.title ? `Título: ${r.title}` : null,
+        // Status vem da coluna "Status" da planilha; sem coluna/valor inválido → "visitante".
+        spiritual_status: r.spiritual_status,
         // Importação em massa: NÃO conta como visitante real nas métricas históricas.
         origin_type: "spreadsheet_import",
       }));
@@ -155,10 +210,12 @@ export function MemberImportModal({
         errors += chunk.length;
       } else {
         imported += data.length;
+        // Importação fica fora do funil de consolidação (nenhum consolidation_record criado).
+        for (const r of chunk) byStatus[r.spiritual_status]++;
       }
     }
 
-    setResult({ imported, skipped: duplicateRows.length, errors: errors + errorRows.length });
+    setResult({ imported, skipped: duplicateRows.length, errors: errors + errorRows.length, byStatus });
     setImporting(false);
 
     if (imported > 0) {
@@ -181,7 +238,9 @@ export function MemberImportModal({
         <DialogHeader>
           <DialogTitle>Importar Membros</DialogTitle>
           <DialogDescription>
-            Importe membros em lote via arquivo CSV ou XLSX.
+            Importe membros em lote via arquivo CSV ou XLSX. Use a coluna{" "}
+            <strong>Status</strong> (Membro, Visitante ou Decidido) para definir o status
+            espiritual — sem essa coluna, todos entram como Visitante.
           </DialogDescription>
         </DialogHeader>
 
@@ -205,6 +264,26 @@ export function MemberImportModal({
                 <p className="text-sm text-muted-foreground">Erros</p>
               </div>
             </div>
+
+            {result.imported > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Importados por status</p>
+                <div className="grid grid-cols-3 gap-4 text-center">
+                  <div className="p-3 rounded-lg border">
+                    <p className="text-xl font-bold">{result.byStatus.membro}</p>
+                    <p className="text-xs text-muted-foreground">Membro</p>
+                  </div>
+                  <div className="p-3 rounded-lg border">
+                    <p className="text-xl font-bold">{result.byStatus.visitante}</p>
+                    <p className="text-xs text-muted-foreground">Visitante</p>
+                  </div>
+                  <div className="p-3 rounded-lg border">
+                    <p className="text-xl font-bold">{result.byStatus.novo_convertido}</p>
+                    <p className="text-xs text-muted-foreground">Decidido</p>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         ) : rows.length === 0 ? (
           <div className="space-y-4 py-4">
@@ -255,6 +334,7 @@ export function MemberImportModal({
                     <TableHead>E-mail</TableHead>
                     <TableHead>Telefone</TableHead>
                     <TableHead>Título</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -276,6 +356,11 @@ export function MemberImportModal({
                       <TableCell className="text-sm">{r.email || "—"}</TableCell>
                       <TableCell className="text-sm">{r.phone || r.mobile || "—"}</TableCell>
                       <TableCell className="text-sm">{r.title || "—"}</TableCell>
+                      <TableCell className="text-sm">
+                        <Badge variant="outline" className="text-xs">
+                          {STATUS_LABELS[r.spiritual_status]}
+                        </Badge>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
