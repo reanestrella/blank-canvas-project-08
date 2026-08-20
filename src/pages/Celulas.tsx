@@ -125,6 +125,7 @@ export default function Celulas() {
   const [reportCellFilter, setReportCellFilter] = useState<string>("all");
   const [offeringAccountId, setOfferingAccountId] = useState<string>("");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [isPrintingReports, setIsPrintingReports] = useState(false);
 
   const { profile, hasRole, user, church } = useAuth();
   const { toast } = useToast();
@@ -218,40 +219,98 @@ export default function Celulas() {
     });
   }, [reports, selectedMonth, reportCellFilter]);
 
-  const handlePrintReports = () => {
-    const periodLabel = selectedMonth === "all"
-      ? "Todo o período"
-      : new Date(selectedMonth + "-01T12:00:00").toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
-    const cellName = reportCellFilter !== "all"
-      ? (cells.find(c => c.id === reportCellFilter)?.name ?? "")
-      : null;
-    const titleParts = ["Relatórios de Célula"];
-    if (cellName) titleParts.push(cellName);
-    titleParts.push(periodLabel);
-    const columns = [
-      { header: "Data", dataKey: "date" },
-      ...(cellName ? [] : [{ header: "Célula", dataKey: "cell" }]),
-      { header: "Presentes", dataKey: "attendance", align: "center" as const },
-      { header: "Visitantes", dataKey: "visitors", align: "center" as const },
-      { header: "Conversões", dataKey: "conversions", align: "center" as const },
-      { header: "Oferta (R$)", dataKey: "offering", align: "right" as const },
-      { header: "Observações", dataKey: "notes" },
-    ];
-    exportToPdf({
-      title: titleParts.join(" — "),
-      churchName: church?.name,
-      columns,
-      rows: filteredReports.map(r => ({
-        date: new Date(r.report_date + "T12:00:00").toLocaleDateString("pt-BR"),
-        cell: cells.find(c => c.id === r.cell_id)?.name ?? "",
-        attendance: r.attendance,
-        visitors: r.visitors,
-        conversions: r.conversions,
-        offering: r.offering ? r.offering.toFixed(2) : "0,00",
-        notes: r.notes ?? "",
-      })),
-      filename: `relatorios_celula_${reportCellFilter !== "all" ? reportCellFilter.slice(0, 8) + "_" : ""}${selectedMonth === "all" ? "total" : selectedMonth}.pdf`,
-    });
+  /**
+   * Busca os nomes dos membros marcados como presentes nos relatórios do
+   * período, agrupados por relatório. Só linhas com present = true — o modal
+   * grava também os ausentes. Em caso de erro avisa e devolve map vazio: a
+   * exportação continua sem os nomes em vez de não sair.
+   */
+  const fetchPresentNamesByReport = async (reportIds: string[]) => {
+    const map: Record<string, string> = {};
+    if (reportIds.length === 0) return map;
+    try {
+      const { data, error } = await supabase
+        .from("cell_report_attendance")
+        .select("report_id, member:members(full_name)")
+        .in("report_id", reportIds)
+        .eq("present", true);
+
+      if (error) throw error;
+
+      // O embed member: pode vir como objeto ou array dependendo da inferência.
+      type AttendanceRow = {
+        report_id: string | null;
+        member: { full_name: string | null } | { full_name: string | null }[] | null;
+      };
+
+      const names: Record<string, string[]> = {};
+      ((data as AttendanceRow[] | null) || []).forEach((row) => {
+        const member = Array.isArray(row.member) ? row.member[0] : row.member;
+        const name = member?.full_name;
+        if (!row.report_id || !name) return;
+        (names[row.report_id] ||= []).push(name);
+      });
+      Object.entries(names).forEach(([reportId, list]) => {
+        map[reportId] = list.sort((a, b) => a.localeCompare(b, "pt-BR")).join(", ");
+      });
+    } catch (err) {
+      console.error("[Celulas] Erro ao buscar presenças para o PDF:", err);
+      toast({
+        title: "Aviso",
+        description: "Não foi possível carregar os nomes dos presentes. O PDF será gerado sem essa coluna preenchida.",
+        variant: "destructive",
+      });
+    }
+    return map;
+  };
+
+  const handlePrintReports = async () => {
+    if (isPrintingReports) return;
+    setIsPrintingReports(true);
+    try {
+      const presentNamesByReport = await fetchPresentNamesByReport(filteredReports.map(r => r.id));
+      const periodLabel = selectedMonth === "all"
+        ? "Todo o período"
+        : new Date(selectedMonth + "-01T12:00:00").toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+      const cellName = reportCellFilter !== "all"
+        ? (cells.find(c => c.id === reportCellFilter)?.name ?? "")
+        : null;
+      const titleParts = ["Relatórios de Célula"];
+      if (cellName) titleParts.push(cellName);
+      titleParts.push(periodLabel);
+      const columns = [
+        { header: "Data", dataKey: "date" },
+        ...(cellName ? [] : [{ header: "Célula", dataKey: "cell" }]),
+        { header: "Presentes", dataKey: "attendance", align: "center" as const },
+        { header: "Visitantes", dataKey: "visitors", align: "center" as const },
+        { header: "Conversões", dataKey: "conversions", align: "center" as const },
+        { header: "Oferta (R$)", dataKey: "offering", align: "right" as const },
+        // Nomes dos membros presentes (cell_report_attendance). Relatórios antigos,
+        // lançados antes da tela de presença, vêm vazios — daí o fallback "—".
+        { header: "Presentes (nomes)", dataKey: "presentNames" },
+        { header: "Observações", dataKey: "notes" },
+      ];
+      exportToPdf({
+        title: titleParts.join(" — "),
+        churchName: church?.name,
+        columns,
+        rows: filteredReports.map(r => ({
+          date: new Date(r.report_date + "T12:00:00").toLocaleDateString("pt-BR"),
+          cell: cells.find(c => c.id === r.cell_id)?.name ?? "",
+          attendance: r.attendance,
+          visitors: r.visitors,
+          conversions: r.conversions,
+          offering: r.offering ? r.offering.toFixed(2) : "0,00",
+          presentNames: presentNamesByReport[r.id] || "—",
+          notes: r.notes ?? "",
+        })),
+        // Paisagem: com a coluna de nomes a tabela não cabe legível em retrato.
+        orientation: "landscape",
+        filename: `relatorios_celula_${reportCellFilter !== "all" ? reportCellFilter.slice(0, 8) + "_" : ""}${selectedMonth === "all" ? "total" : selectedMonth}.pdf`,
+      });
+    } finally {
+      setIsPrintingReports(false);
+    }
   };
 
   const totalAttendance = filteredReports.reduce((sum, r) => sum + r.attendance, 0);
@@ -527,8 +586,8 @@ export default function Celulas() {
                   ))}
                 </SelectContent>
               </Select>
-              <Button variant="outline" size="sm" onClick={handlePrintReports} disabled={filteredReports.length === 0}>
-                <Printer className="w-4 h-4 mr-1" /> Imprimir Relatórios
+              <Button variant="outline" size="sm" onClick={handlePrintReports} disabled={filteredReports.length === 0 || isPrintingReports}>
+                <Printer className="w-4 h-4 mr-1" /> {isPrintingReports ? "Gerando..." : "Imprimir Relatórios"}
               </Button>
             </div>
             <CellReportsOverview

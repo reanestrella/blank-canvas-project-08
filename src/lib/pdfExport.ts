@@ -19,12 +19,18 @@ export interface PdfExportOptions {
   colorColumn?: string;
   /** RGB color per row for colorColumn; null means default color */
   rowColors?: ([number, number, number] | null)[];
+  /** Page orientation. Defaults to "portrait"; use "landscape" for wide tables. */
+  orientation?: "portrait" | "landscape";
 }
 
 const BRAND = { r: 10, g: 15, b: 44 }; // navy
 
 export function exportToPdf(opts: PdfExportOptions) {
-  const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a4" });
+  const doc = new jsPDF({
+    orientation: opts.orientation === "landscape" ? "l" : "p",
+    unit: "mm",
+    format: "a4",
+  });
   const pageWidth = doc.internal.pageSize.getWidth();
   let y = 14;
 

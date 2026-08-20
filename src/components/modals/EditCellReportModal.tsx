@@ -59,6 +59,11 @@ export function EditCellReportModal({ open, onOpenChange, report, onSubmit }: Ed
     try {
       const result = await onSubmit(report.id, {
         report_date: data.report_date,
+        // DIVERGÊNCIA CONHECIDA: este campo é editado como número solto e não
+        // sincroniza com cell_report_attendance, que guarda a presença
+        // individual. Depois de uma edição aqui, o total pode não bater com a
+        // lista de nomes exibida no PDF de "Imprimir Relatórios". Não corrigir
+        // nesta task.
         attendance: data.attendance,
         visitors: data.visitors,
         conversions: data.conversions,
