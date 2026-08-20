@@ -615,6 +615,7 @@ export default function Financeiro() {
               month={filterMonth}
               mode={periodMode}
               accountFilter={accountFilter}
+              periodStart={globalRange?.start ?? null}
               periodEnd={globalRange?.end ?? null}
               churchName={church?.name}
             />

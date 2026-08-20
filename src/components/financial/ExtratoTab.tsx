@@ -31,6 +31,8 @@ interface ExtratoTabProps {
   mode: "month" | "year" | "all" | "custom";
   /** Conta selecionada no filtro global ("all" ou um account_id). */
   accountFilter?: string;
+  /** Início do período filtrado (YYYY-MM-DD, inclusive). null = sem corte (modo "all" ou custom sem range completo). */
+  periodStart?: string | null;
   /** Fim do período filtrado (YYYY-MM-DD, inclusive). null = sem corte (modo "all" ou custom sem range completo). */
   periodEnd?: string | null;
   churchName?: string;
@@ -85,6 +87,7 @@ export function ExtratoTab({
   month,
   mode,
   accountFilter = "all",
+  periodStart = null,
   periodEnd = null,
   churchName,
 }: ExtratoTabProps) {
@@ -164,6 +167,8 @@ export function ExtratoTab({
   // Comparação lexicográfica em ISO (YYYY-MM-DD); slice(0,10) ignora hora eventual.
   const onOrBefore = (t: FinancialTransaction, cutoff: string) =>
     t.transaction_date.slice(0, 10) <= cutoff;
+  const before = (t: FinancialTransaction, cutoff: string) =>
+    t.transaction_date.slice(0, 10) < cutoff;
 
   // Saldo Total = saldo acumulado (receitas - despesas) da conta selecionada
   // (ou de todas) ATÉ o fim do período filtrado. periodEnd === null (modo "all"
@@ -175,16 +180,24 @@ export function ExtratoTab({
     .filter((t) => periodEnd === null || onOrBefore(t, periodEnd))
     .reduce((s, t) => s + (t.type === "receita" ? Number(t.amount) : -Number(t.amount)), 0);
 
-  const previousMonthBalance = useMemo(() => {
-    if (mode !== "month") return null;
-    // Último dia do mês anterior ao filtro (trata virada de ano automaticamente).
-    const d = new Date(year, month, 0);
-    const prevEnd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  // Saldo acumulado da conta selecionada (ou de todas) ANTES do início do
+  // período filtrado — vale para qualquer modo, não só mês.
+  // periodStart === null (modo "all" ou custom sem range completo) → não existe
+  // período anterior: todo o histórico já cai dentro do período, saldo = 0.
+  const previousBalance = useMemo(() => {
+    if (!periodStart) return 0;
     return allTransactions
       .filter(inSelectedAccount)
-      .filter((t) => onOrBefore(t, prevEnd))
+      .filter((t) => before(t, periodStart))
       .reduce((s, t) => s + (t.type === "receita" ? Number(t.amount) : -Number(t.amount)), 0);
-  }, [allTransactions, year, month, mode, accountFilter]);
+  }, [allTransactions, periodStart, accountFilter]);
+
+  const previousBalanceLabel = mode === "month" ? "Saldo Mês Anterior" : "Saldo Anterior";
+
+  // Saldo Total do rodapé exportado: soma explícita, para que a conta impressa
+  // sempre feche — inclusive com filtros locais (tipo/categoria/forma/busca)
+  // ativos, caso em que representa o recorte filtrado, não o caixa geral.
+  const closingBalance = previousBalance + periodBalance;
 
   const periodLabel = mode === "month"
     ? `${["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"][month]}/${year}`
@@ -216,9 +229,11 @@ export function ExtratoTab({
         tx.type === "receita" ? [22, 163, 74] : [220, 38, 38]
       ) as [number, number, number][],
       totals: [
+        { label: previousBalanceLabel, value: `R$ ${formatBRL(previousBalance)}` },
         { label: "Entradas", value: `R$ ${formatBRL(periodIncome)}` },
         { label: "Saídas", value: `R$ ${formatBRL(periodExpense)}` },
         { label: "Saldo do Período", value: `R$ ${formatBRL(periodBalance)}` },
+        { label: "Saldo Total", value: `R$ ${formatBRL(closingBalance)}` },
       ],
       filename: `extrato-${mode}-${new Date().toISOString().slice(0, 10)}.pdf`,
     });
@@ -228,9 +243,7 @@ export function ExtratoTab({
     { label: "Entradas", value: periodIncome, icon: ArrowUpRight, cls: "text-success", bg: "bg-success/5 border-success/20" },
     { label: "Saídas", value: periodExpense, icon: ArrowDownRight, cls: "text-destructive", bg: "bg-destructive/5 border-destructive/20" },
     { label: "Saldo do Período", value: periodBalance, icon: TrendingUp, cls: periodBalance >= 0 ? "text-success" : "text-destructive", bg: "bg-card" },
-    ...(previousMonthBalance !== null
-      ? [{ label: "Saldo Mês Anterior", value: previousMonthBalance, icon: TrendingDown, cls: previousMonthBalance >= 0 ? "text-success" : "text-destructive", bg: "bg-card" }]
-      : []),
+    { label: previousBalanceLabel, value: previousBalance, icon: TrendingDown, cls: previousBalance >= 0 ? "text-success" : "text-destructive", bg: "bg-card" },
     { label: "Saldo Total", value: totalBalance, icon: PiggyBank, cls: totalBalance >= 0 ? "text-success" : "text-destructive", bg: "bg-card" },
   ];
 
