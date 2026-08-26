@@ -38,6 +38,24 @@ interface LessonProgress {
   completed: boolean;
 }
 
+/**
+ * Progresso de aulas de um aluno matriculado.
+ *
+ * ATENÇÃO — são DOIS sistemas independentes, e devem continuar assim:
+ *   - progresso de AULA  → course_lesson_progress, por `user_id` (auth),
+ *     registrado pelo próprio aluno no Meu App;
+ *   - conclusão de CURSO → course_students.completed, por `member_id`,
+ *     confirmada manualmente pela liderança nesta tela.
+ * Concluir todas as aulas NÃO conclui o curso. A ponte entre os dois mundos
+ * é `profiles` (member_id → user_id), e é opcional: um membro cadastrado pela
+ * secretaria que nunca criou conta no app não tem profile, logo não tem
+ * progresso mensurável — daí o estado "no-account", que não é 0%.
+ */
+type LessonProgressInfo =
+  | { kind: "no-lessons" }
+  | { kind: "no-account" }
+  | { kind: "tracked"; completed: number; total: number; percent: number };
+
 interface CourseDetailViewProps {
   course: Course;
   churchId: string;
@@ -48,6 +66,9 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
   const [students, setStudents] = useState<CourseStudent[]>([]);
   const [lessons, setLessons] = useState<CourseLesson[]>([]);
   const [lessonProgress, setLessonProgress] = useState<LessonProgress[]>([]);
+  // member_id -> user_id, resolvido via profiles. Membros sem conta no app
+  // simplesmente não aparecem neste Map.
+  const [memberUserIds, setMemberUserIds] = useState<Map<string, string>>(new Map());
   const [isLoading, setIsLoading] = useState(true);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
@@ -65,6 +86,22 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
     setStudents(studentsData);
     setLessons(lessonsData);
 
+    // Ponte member_id -> user_id: o progresso de aula é gravado por user_id
+    // (auth), mas a matrícula é por member_id. `profiles` é o único ponto de
+    // ligação no schema — não existe view nem members.user_id.
+    const memberIds = studentsData.map(s => s.member_id);
+    const userIdByMember = new Map<string, string>();
+    if (memberIds.length > 0) {
+      const { data: profilesData } = await supabase
+        .from("profiles")
+        .select("member_id, user_id")
+        .in("member_id", memberIds);
+      (profilesData || []).forEach(p => {
+        if (p.member_id) userIdByMember.set(p.member_id, p.user_id);
+      });
+    }
+    setMemberUserIds(userIdByMember);
+
     // Fetch lesson progress for all lessons
     if (lessonsData.length > 0) {
       const lessonIds = lessonsData.map(l => l.id);
@@ -73,6 +110,9 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
         .select("lesson_id, user_id, completed")
         .in("lesson_id", lessonIds);
       setLessonProgress((progressData as LessonProgress[]) || []);
+    } else {
+      // Sem aulas não há progresso — zerar evita herdar o curso anterior.
+      setLessonProgress([]);
     }
     setIsLoading(false);
   };
@@ -112,12 +152,31 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
       completed: newCompleted,
       completed_at: newCompleted ? new Date().toISOString() : null,
     }).eq("id", student.id);
-    if (!error) fetchData();
+    if (error) {
+      console.error("[CourseDetailView] Erro ao atualizar conclusão:", error);
+      toast({
+        title: "Erro",
+        description: "Não foi possível atualizar a conclusão do curso. Verifique suas permissões.",
+        variant: "destructive",
+      });
+      return;
+    }
+    fetchData();
   };
 
   const handleRemoveStudent = async (id: string) => {
     const { error } = await supabase.from("course_students").delete().eq("id", id);
-    if (!error) { toast({ title: "Aluno removido." }); fetchData(); }
+    if (error) {
+      console.error("[CourseDetailView] Erro ao remover aluno:", error);
+      toast({
+        title: "Erro",
+        description: "Não foi possível remover o aluno. Verifique suas permissões.",
+        variant: "destructive",
+      });
+      return;
+    }
+    toast({ title: "Aluno removido." });
+    fetchData();
   };
 
   // Stats
@@ -126,20 +185,29 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
   const completionRate = totalStudents > 0 ? Math.round((completedStudents / totalStudents) * 100) : 0;
   const inProgressStudents = totalStudents - completedStudents;
 
-  // Per-student attendance: how many lessons they completed out of total
-  const studentAttendance = useMemo(() => {
-    if (lessons.length === 0) return new Map<string, number>();
+  // Aulas concluídas por user_id (auth), a partir de course_lesson_progress.
+  const completedLessonsByUser = useMemo(() => {
     const map = new Map<string, number>();
-    // We need to map member_id to user_id — lesson progress uses user_id
-    // For now show based on lesson_progress data
-    students.forEach(s => {
-      // Count completed lessons for this student's member_id
-      // Note: lesson progress tracks by user_id, we'll count by member_id match via profiles
-      // Simplified: count all progress entries
-      map.set(s.member_id, 0);
+    lessonProgress.forEach(p => {
+      if (!p.completed) return;
+      map.set(p.user_id, (map.get(p.user_id) ?? 0) + 1);
     });
     return map;
-  }, [students, lessonProgress, lessons]);
+  }, [lessonProgress]);
+
+  // Progresso real de aulas de um aluno matriculado. Ver LessonProgressInfo.
+  const getLessonProgressFor = (memberId: string): LessonProgressInfo => {
+    if (lessons.length === 0) return { kind: "no-lessons" };
+    const userId = memberUserIds.get(memberId);
+    if (!userId) return { kind: "no-account" };
+    const done = completedLessonsByUser.get(userId) ?? 0;
+    return {
+      kind: "tracked",
+      completed: done,
+      total: lessons.length,
+      percent: Math.round((done / lessons.length) * 100),
+    };
+  };
 
   if (isLoading) {
     return <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
@@ -212,7 +280,7 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
         <CardContent>
           <Progress value={completionRate} className="h-3" />
           <p className="text-xs text-muted-foreground mt-2">
-            {completedStudents} de {totalStudents} alunos concluíram o curso
+            {completedStudents} de {totalStudents} alunos com conclusão confirmada pela liderança
           </p>
         </CardContent>
       </Card>
@@ -240,6 +308,11 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Alunos</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            O <strong>progresso das aulas</strong> é registrado pelo próprio aluno no app.
+            A <strong>conclusão do curso</strong> é uma confirmação manual da liderança e não
+            acontece sozinha ao final das aulas.
+          </p>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex gap-2 items-end">
@@ -265,8 +338,9 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
                 <TableRow>
                   <TableHead>Aluno</TableHead>
                   <TableHead>Matrícula</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="hidden md:table-cell">Conclusão</TableHead>
+                  <TableHead className="min-w-[150px]">Progresso das aulas</TableHead>
+                  <TableHead>Conclusão do curso</TableHead>
+                  <TableHead className="hidden md:table-cell">Confirmada em</TableHead>
                   <TableHead className="w-[80px]"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -287,16 +361,43 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
                       {new Date(student.enrolled_at).toLocaleDateString("pt-BR")}
                     </TableCell>
                     <TableCell>
+                      {(() => {
+                        const info = getLessonProgressFor(student.member_id);
+                        if (info.kind === "no-lessons") {
+                          return <span className="text-xs text-muted-foreground">Curso sem aulas</span>;
+                        }
+                        if (info.kind === "no-account") {
+                          return (
+                            <span
+                              className="text-xs text-muted-foreground"
+                              title="Este aluno não tem conta vinculada no app, então não há progresso de aulas para medir."
+                            >
+                              Sem conta no app
+                            </span>
+                          );
+                        }
+                        return (
+                          <div className="flex items-center gap-2 min-w-[130px]">
+                            <Progress value={info.percent} className="h-2 flex-1" />
+                            <span className="text-xs text-muted-foreground whitespace-nowrap">
+                              {info.completed}/{info.total} ({info.percent}%)
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    </TableCell>
+                    <TableCell>
                       <Button
                         variant={student.completed ? "default" : "outline"}
                         size="sm"
                         className={`text-xs ${student.completed ? "bg-success hover:bg-success/90" : ""}`}
                         onClick={() => handleToggleComplete(student)}
+                        title="Confirmação manual da liderança — independe do progresso das aulas."
                       >
                         {student.completed ? (
-                          <><CheckCircle2 className="w-3 h-3 mr-1" />Concluído</>
+                          <><CheckCircle2 className="w-3 h-3 mr-1" />Confirmada</>
                         ) : (
-                          <><XCircle className="w-3 h-3 mr-1" />Pendente</>
+                          <><XCircle className="w-3 h-3 mr-1" />Não confirmada</>
                         )}
                       </Button>
                     </TableCell>

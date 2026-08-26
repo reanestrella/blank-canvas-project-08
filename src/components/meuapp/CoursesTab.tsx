@@ -100,12 +100,27 @@ export function CoursesTab() {
     const uniqueCourses = Array.from(new Map(allCourses.map(c => [c.id, c])).values());
     setCourses(uniqueCourses);
 
-    if (user) {
-      const { data: enrollData } = await supabase
+    // `.eq("member_id", "")` gera `member_id=eq.` — UUID inválido, o PostgREST
+    // devolve 22P02 e as matrículas somem em silêncio. Um usuário com conta no
+    // app mas sem member_id vinculado é um estado válido: simplesmente não há
+    // matrícula para exibir.
+    const memberId = profile?.member_id;
+    if (user && memberId) {
+      const { data: enrollData, error: enrollError } = await supabase
         .from("course_students")
         .select("course_id, completed")
-        .eq("member_id", profile?.member_id || "");
-      setEnrollments((enrollData as CourseEnrollment[]) || []);
+        .eq("member_id", memberId);
+      if (enrollError) {
+        console.error("[CoursesTab] Erro ao carregar matrículas:", enrollError);
+        setEnrollments([]);
+      } else {
+        setEnrollments((enrollData as CourseEnrollment[]) || []);
+      }
+    } else {
+      if (user && !memberId) {
+        console.warn("[CoursesTab] Usuário sem member_id vinculado — matrículas não exibidas.");
+      }
+      setEnrollments([]);
     }
     setIsLoading(false);
   };
@@ -236,9 +251,14 @@ export function CoursesTab() {
                       ) : (
                         <Play className="w-12 h-12 text-primary/40 group-hover:text-primary/70 transition-colors" />
                       )}
+                      {/* Reflete course_students.completed — confirmação da
+                          liderança, NÃO o progresso de aulas do próprio aluno. */}
                       {enrolled?.completed && (
-                        <Badge className="absolute top-2 right-2 bg-success text-success-foreground">
-                          <CheckCircle className="w-3 h-3 mr-1" /> Concluído
+                        <Badge
+                          className="absolute top-2 right-2 bg-success text-success-foreground"
+                          title="Sua conclusão neste curso foi confirmada pela liderança."
+                        >
+                          <CheckCircle className="w-3 h-3 mr-1" /> Conclusão confirmada
                         </Badge>
                       )}
                     </div>
