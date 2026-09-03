@@ -1530,6 +1530,100 @@ export type Database = {
           },
         ]
       }
+      course_session_attendance: {
+        Row: {
+          created_at: string
+          id: string
+          member_id: string
+          present: boolean
+          session_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          member_id: string
+          present?: boolean
+          session_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          member_id?: string
+          present?: boolean
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_session_attendance_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_session_attendance_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "course_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      course_sessions: {
+        Row: {
+          course_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          lesson_id: string | null
+          notes: string | null
+          session_date: string
+          teacher_id: string | null
+        }
+        Insert: {
+          course_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          lesson_id?: string | null
+          notes?: string | null
+          session_date: string
+          teacher_id?: string | null
+        }
+        Update: {
+          course_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          lesson_id?: string | null
+          notes?: string | null
+          session_date?: string
+          teacher_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_sessions_course_id_fkey"
+            columns: ["course_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_sessions_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "course_lessons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_sessions_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       course_students: {
         Row: {
           completed: boolean | null
