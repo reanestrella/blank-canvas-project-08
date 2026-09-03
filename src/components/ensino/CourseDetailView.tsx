@@ -8,7 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { MemberAutocomplete } from "@/components/ui/member-autocomplete";
+import { EnrollStudentsModal } from "@/components/modals/EnrollStudentsModal";
 import {
   Users, CheckCircle2, UserPlus, Trash2, Loader2, BookOpen,
   Trophy, BarChart3, ArrowLeft, GraduationCap, XCircle,
@@ -70,8 +70,7 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
   // simplesmente não aparecem neste Map.
   const [memberUserIds, setMemberUserIds] = useState<Map<string, string>>(new Map());
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  const [isAdding, setIsAdding] = useState(false);
+  const [enrollModalOpen, setEnrollModalOpen] = useState(false);
   const { toast } = useToast();
   const { members } = useMembers(churchId);
 
@@ -123,28 +122,6 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
 
   const getMemberName = (memberId: string) =>
     members.find(m => m.id === memberId)?.full_name || "Desconhecido";
-
-  const handleAddStudent = async () => {
-    if (!selectedMemberId) return;
-    if (students.some(s => s.member_id === selectedMemberId)) {
-      toast({ title: "Aviso", description: "Já matriculado.", variant: "destructive" });
-      return;
-    }
-    setIsAdding(true);
-    try {
-      const { error } = await supabase.from("course_students").insert([{
-        course_id: course.id, member_id: selectedMemberId,
-      }]);
-      if (error) throw error;
-      toast({ title: "Aluno adicionado!" });
-      setSelectedMemberId(null);
-      fetchData();
-    } catch (err: any) {
-      toast({ title: "Erro", description: err.message, variant: "destructive" });
-    } finally {
-      setIsAdding(false);
-    }
-  };
 
   const handleToggleComplete = async (student: CourseStudent) => {
     const newCompleted = !student.completed;
@@ -315,18 +292,10 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex gap-2 items-end">
-            <div className="flex-1">
-              <MemberAutocomplete
-                churchId={churchId}
-                value={selectedMemberId || undefined}
-                onChange={setSelectedMemberId}
-                placeholder="Adicionar aluno..."
-              />
-            </div>
-            <Button onClick={handleAddStudent} disabled={!selectedMemberId || isAdding} size="sm">
-              {isAdding ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4 mr-1" />}
-              Adicionar
+          <div className="flex justify-end">
+            <Button onClick={() => setEnrollModalOpen(true)} size="sm">
+              <UserPlus className="w-4 h-4 mr-1" />
+              Matricular alunos
             </Button>
           </div>
 
@@ -418,6 +387,16 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
           )}
         </CardContent>
       </Card>
+
+      <EnrollStudentsModal
+        open={enrollModalOpen}
+        onOpenChange={setEnrollModalOpen}
+        courseId={course.id}
+        courseName={course.name}
+        members={members}
+        enrolledMemberIds={students.map(s => s.member_id)}
+        onEnrolled={fetchData}
+      />
     </div>
   );
 }
