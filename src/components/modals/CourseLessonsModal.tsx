@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Plus, Trash2, GripVertical, Loader2, Video, BookOpen } from "lucide-react";
+import { Plus, Trash2, GripVertical, Loader2, Video, BookOpen, Pencil, Check, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 
@@ -33,6 +33,30 @@ interface Lesson {
   video_type: string | null;
   lesson_order: number;
   duration_minutes: number | null;
+}
+
+/** Campos editáveis de uma aula, no formato do formulário (tudo string). */
+interface LessonFormState {
+  title: string;
+  description: string;
+  video_url: string;
+  video_type: string;
+  duration_minutes: string;
+}
+
+const EMPTY_FORM: LessonFormState = {
+  title: "",
+  description: "",
+  video_url: "",
+  video_type: "youtube",
+  duration_minutes: "",
+};
+
+/** "" e lixo viram null; evita gravar NaN em duration_minutes. */
+function parseDuration(value: string): number | null {
+  if (!value.trim()) return null;
+  const n = parseInt(value, 10);
+  return Number.isNaN(n) ? null : n;
 }
 
 interface CourseLessonsModalProps {
@@ -51,6 +75,10 @@ export function CourseLessonsModal({ open, onOpenChange, courseId, courseName }:
   const [newVideoType, setNewVideoType] = useState("youtube");
   const [newDuration, setNewDuration] = useState("");
   const [isAdding, setIsAdding] = useState(false);
+  // Edição inline: guarda o id da aula em edição e uma cópia dos campos.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<LessonFormState>(EMPTY_FORM);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -64,7 +92,13 @@ export function CourseLessonsModal({ open, onOpenChange, courseId, courseName }:
       .select("*")
       .eq("course_id", courseId)
       .order("lesson_order");
-    if (!error) setLessons((data as Lesson[]) || []);
+    if (error) {
+      console.error("[CourseLessonsModal] Erro ao carregar aulas:", error);
+      toast({ title: "Erro", description: "Não foi possível carregar as aulas.", variant: "destructive" });
+      setLessons([]);
+    } else {
+      setLessons((data as Lesson[]) || []);
+    }
     setIsLoading(false);
   };
 
@@ -81,7 +115,7 @@ export function CourseLessonsModal({ open, onOpenChange, courseId, courseName }:
         video_url: newVideoUrl.trim() || null,
         video_type: newVideoType,
         lesson_order: nextOrder,
-        duration_minutes: newDuration ? parseInt(newDuration) : null,
+        duration_minutes: parseDuration(newDuration),
       }])
       .select()
       .single();
@@ -99,12 +133,67 @@ export function CourseLessonsModal({ open, onOpenChange, courseId, courseName }:
     setIsAdding(false);
   };
 
+  const startEdit = (lesson: Lesson) => {
+    setEditingId(lesson.id);
+    setEditForm({
+      title: lesson.title,
+      description: lesson.description ?? "",
+      video_url: lesson.video_url ?? "",
+      video_type: lesson.video_type ?? "youtube",
+      duration_minutes: lesson.duration_minutes != null ? String(lesson.duration_minutes) : "",
+    });
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditForm(EMPTY_FORM);
+  };
+
+  const updateLesson = async () => {
+    if (!editingId || !editForm.title.trim()) return;
+    setIsSavingEdit(true);
+    const { data, error } = await supabase
+      .from("course_lessons")
+      .update({
+        title: editForm.title.trim(),
+        description: editForm.description.trim() || null,
+        video_url: editForm.video_url.trim() || null,
+        video_type: editForm.video_type,
+        duration_minutes: parseDuration(editForm.duration_minutes),
+      })
+      .eq("id", editingId)
+      .select()
+      .single();
+
+    if (error) {
+      console.error("[CourseLessonsModal] Erro ao editar aula:", error);
+      toast({
+        title: "Erro",
+        description: "Não foi possível salvar a aula. Verifique suas permissões.",
+        variant: "destructive",
+      });
+    } else {
+      setLessons(prev => prev.map(l => (l.id === editingId ? (data as Lesson) : l)));
+      cancelEdit();
+      toast({ title: "Sucesso", description: "Aula atualizada!" });
+    }
+    setIsSavingEdit(false);
+  };
+
   const removeLesson = async (id: string) => {
     const { error } = await supabase.from("course_lessons").delete().eq("id", id);
-    if (!error) {
-      setLessons(prev => prev.filter(l => l.id !== id));
-      toast({ title: "Sucesso", description: "Aula removida." });
+    if (error) {
+      console.error("[CourseLessonsModal] Erro ao remover aula:", error);
+      toast({
+        title: "Erro",
+        description: "Não foi possível remover a aula. Verifique suas permissões.",
+        variant: "destructive",
+      });
+      return;
     }
+    if (editingId === id) cancelEdit();
+    setLessons(prev => prev.filter(l => l.id !== id));
+    toast({ title: "Sucesso", description: "Aula removida." });
   };
 
   return (
@@ -130,20 +219,107 @@ export function CourseLessonsModal({ open, onOpenChange, courseId, courseName }:
           ) : (
             <div className="space-y-2 pr-4">
               {lessons.map((lesson, i) => (
-                <div key={lesson.id} className="flex items-center gap-3 p-3 rounded-lg border bg-muted/30">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary flex-shrink-0">
-                    {i + 1}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm truncate">{lesson.title}</p>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      {lesson.video_url && <Badge variant="outline" className="text-[10px]"><Video className="w-3 h-3 mr-1" />{lesson.video_type}</Badge>}
-                      {lesson.duration_minutes && <span>{lesson.duration_minutes} min</span>}
+                <div key={lesson.id} className="rounded-lg border bg-muted/30">
+                  {editingId === lesson.id ? (
+                    /* ---- Modo edição ---- */
+                    <div className="p-3 space-y-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary flex-shrink-0">
+                          {i + 1}
+                        </div>
+                        <span className="text-sm font-semibold">Editando aula</span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs">Título da Aula *</Label>
+                          <Input
+                            value={editForm.title}
+                            onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs">Duração (minutos)</Label>
+                          <Input
+                            type="number"
+                            value={editForm.duration_minutes}
+                            onChange={e => setEditForm(f => ({ ...f, duration_minutes: e.target.value }))}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Descrição</Label>
+                        <Textarea
+                          rows={2}
+                          value={editForm.description}
+                          onChange={e => setEditForm(f => ({ ...f, description: e.target.value }))}
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div className="md:col-span-2 space-y-1.5">
+                          <Label className="text-xs">URL do Vídeo</Label>
+                          <Input
+                            value={editForm.video_url}
+                            onChange={e => setEditForm(f => ({ ...f, video_url: e.target.value }))}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs">Tipo</Label>
+                          <Select
+                            value={editForm.video_type}
+                            onValueChange={v => setEditForm(f => ({ ...f, video_type: v }))}
+                          >
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="youtube">YouTube</SelectItem>
+                              <SelectItem value="vimeo">Vimeo</SelectItem>
+                              <SelectItem value="outro">Outro</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <Button variant="outline" size="sm" onClick={cancelEdit} disabled={isSavingEdit}>
+                          <X className="w-4 h-4 mr-1" />Cancelar
+                        </Button>
+                        <Button size="sm" onClick={updateLesson} disabled={!editForm.title.trim() || isSavingEdit}>
+                          {isSavingEdit ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Check className="w-4 h-4 mr-1" />}
+                          Salvar
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                  <Button variant="ghost" size="icon" onClick={() => removeLesson(lesson.id)} className="text-destructive hover:text-destructive">
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  ) : (
+                    /* ---- Modo leitura ---- */
+                    <div className="flex items-center gap-3 p-3">
+                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary flex-shrink-0">
+                        {i + 1}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm truncate">{lesson.title}</p>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          {lesson.video_url && <Badge variant="outline" className="text-[10px]"><Video className="w-3 h-3 mr-1" />{lesson.video_type}</Badge>}
+                          {lesson.duration_minutes && <span>{lesson.duration_minutes} min</span>}
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => startEdit(lesson)}
+                        disabled={editingId !== null}
+                        title="Editar aula"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeLesson(lesson.id)}
+                        className="text-destructive hover:text-destructive"
+                        title="Remover aula"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
