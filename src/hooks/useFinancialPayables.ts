@@ -168,8 +168,48 @@ export function useFinancialPayables(churchId?: string) {
     return { error: null };
   };
 
+  /**
+   * Propaga os campos editados (valor, descrição, categoria) para o lançamento
+   * já gerado no extrato (financial_transactions), quando a conta futura
+   * correspondente já está paga. Não altera created_at/type/is_transfer.
+   */
+  const syncPaidTransaction = async (paidTransactionId: string, rest: Partial<CreatePayableData>) => {
+    const txUpdate: { amount?: number; description?: string; category_id?: string | null } = {};
+    if (rest.amount !== undefined) txUpdate.amount = rest.amount;
+    if (rest.description !== undefined) txUpdate.description = rest.description;
+    if (rest.category_id !== undefined) txUpdate.category_id = rest.category_id;
+    if (Object.keys(txUpdate).length === 0) return { error: null };
+
+    const { error } = await supabase
+      .from("financial_transactions")
+      .update(txUpdate)
+      .eq("id", paidTransactionId);
+    return { error };
+  };
+
   const updatePayable = async (id: string, data: Partial<CreatePayableData>) => {
     const { recurrence_end_date: _r, ...rest } = data as any;
+
+    const { data: current, error: fetchErr } = await supabase
+      .from("financial_payables")
+      .select("status, paid_transaction_id")
+      .eq("id", id)
+      .single();
+    if (fetchErr) {
+      toast({ title: "Erro ao atualizar", description: fetchErr.message, variant: "destructive" });
+      return { error: fetchErr };
+    }
+
+    // Conta já paga: sincroniza o lançamento do extrato ANTES de tocar em
+    // financial_payables — se a sincronização falhar, nada é alterado.
+    if (current?.status === "pago" && current?.paid_transaction_id) {
+      const { error: txErr } = await syncPaidTransaction(current.paid_transaction_id, rest);
+      if (txErr) {
+        toast({ title: "Erro ao sincronizar extrato", description: txErr.message, variant: "destructive" });
+        return { error: txErr };
+      }
+    }
+
     const { error } = await supabase.from("financial_payables").update(rest).eq("id", id);
     if (error) {
       toast({ title: "Erro ao atualizar", description: error.message, variant: "destructive" });
@@ -183,6 +223,23 @@ export function useFinancialPayables(churchId?: string) {
   const updateGroupFuture = async (base: FinancialPayable, data: Partial<CreatePayableData>) => {
     if (!base.installment_group_id) return updatePayable(base.id, data);
     const { recurrence_end_date: _r, due_date: _d, ...rest } = data as any;
+
+    // Se a própria parcela-base já está paga, ela fica fora do UPDATE em lote
+    // abaixo (que só atinge pendentes): sincroniza o lançamento no extrato e
+    // atualiza o registro dela em financial_payables individualmente, por id.
+    if (base.status === "pago" && base.paid_transaction_id) {
+      const { error: txErr } = await syncPaidTransaction(base.paid_transaction_id, rest);
+      if (txErr) {
+        toast({ title: "Erro ao sincronizar extrato", description: txErr.message, variant: "destructive" });
+        return { error: txErr };
+      }
+      const { error: baseErr } = await supabase.from("financial_payables").update(rest).eq("id", base.id);
+      if (baseErr) {
+        toast({ title: "Erro ao atualizar conta", description: baseErr.message, variant: "destructive" });
+        return { error: baseErr };
+      }
+    }
+
     const { error } = await supabase
       .from("financial_payables")
       .update(rest)
