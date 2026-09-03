@@ -20,13 +20,15 @@ export function FinanceOverview() {
 
       const { data } = await supabase
         .from("financial_transactions")
-        .select("type, amount")
+        .select("type, amount, is_transfer")
         .eq("church_id", churchId)
         .gte("transaction_date", startOfMonth)
         .lte("transaction_date", endOfMonth);
 
       let inc = 0, exp = 0;
       (data || []).forEach(t => {
+        // Transferência entre contas é movimentação de saldo, não receita/despesa real
+        if (t.is_transfer) return;
         if (t.type === "receita") inc += Number(t.amount);
         else exp += Number(t.amount);
       });

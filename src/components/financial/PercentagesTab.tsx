@@ -84,11 +84,12 @@ export function PercentagesTab({ churchId, transactions, periodLabel }: Props) {
   }, [churchId]);
 
   const totals = useMemo(() => {
+    // Transferência entre contas é movimentação de saldo, não receita/despesa real
     const receita = transactions
-      .filter((t) => t.type === "receita")
+      .filter((t) => t.type === "receita" && !t.is_transfer)
       .reduce((s, t) => s + Number(t.amount), 0);
     const despesa = transactions
-      .filter((t) => t.type === "despesa")
+      .filter((t) => t.type === "despesa" && !t.is_transfer)
       .reduce((s, t) => s + Number(t.amount), 0);
     return { receita, despesa, saldo: receita - despesa };
   }, [transactions]);

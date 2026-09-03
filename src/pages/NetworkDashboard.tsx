@@ -116,16 +116,17 @@ export default function NetworkDashboard() {
           const [membersData, cells, transactions, allTransactions, consolidation] = await Promise.all([
             supabase.from("members").select("id, spiritual_status, baptism_date, is_active").eq("church_id", ch.id),
             supabase.from("cells").select("id", { count: "exact", head: true }).eq("church_id", ch.id).eq("is_active", true),
-            supabase.from("financial_transactions").select("type, amount").eq("church_id", ch.id).gte("transaction_date", dateFrom).lte("transaction_date", dateTo),
-            supabase.from("financial_transactions").select("type, amount, transaction_date").eq("church_id", ch.id),
+            supabase.from("financial_transactions").select("type, amount, is_transfer").eq("church_id", ch.id).gte("transaction_date", dateFrom).lte("transaction_date", dateTo),
+            supabase.from("financial_transactions").select("type, amount, transaction_date, is_transfer").eq("church_id", ch.id),
             supabase.from("consolidation_records").select("id", { count: "exact", head: true }).eq("church_id", ch.id).in("status", ["contato", "acompanhamento", "integracao"]),
           ]);
           const activeMembers = ((membersData.data || []) as any[]).filter(m => m.is_active);
           const txs = (transactions.data || []) as any[];
           const allTxs = (allTransactions.data || []) as any[];
 
-          const allTimeIncome = allTxs.filter(t => t.type === "receita").reduce((s, t) => s + Number(t.amount), 0);
-          const allTimeExpense = allTxs.filter(t => t.type === "despesa").reduce((s, t) => s + Number(t.amount), 0);
+          // Transferência entre contas é movimentação de saldo, não receita/despesa real
+          const allTimeIncome = allTxs.filter(t => t.type === "receita" && !t.is_transfer).reduce((s, t) => s + Number(t.amount), 0);
+          const allTimeExpense = allTxs.filter(t => t.type === "despesa" && !t.is_transfer).reduce((s, t) => s + Number(t.amount), 0);
 
           let prevBalance = 0;
           if (prevMonthEnd) {
@@ -141,8 +142,8 @@ export default function NetworkDashboard() {
             decidido_count: activeMembers.filter(m => m.spiritual_status === "novo_convertido").length,
             baptized_count: activeMembers.filter(m => m.baptism_date !== null).length,
             consolidation_count: consolidation.count || 0,
-            income: txs.filter(t => t.type === "receita").reduce((s, t) => s + Number(t.amount), 0),
-            expense: txs.filter(t => t.type === "despesa").reduce((s, t) => s + Number(t.amount), 0),
+            income: txs.filter(t => t.type === "receita" && !t.is_transfer).reduce((s, t) => s + Number(t.amount), 0),
+            expense: txs.filter(t => t.type === "despesa" && !t.is_transfer).reduce((s, t) => s + Number(t.amount), 0),
             all_time_income: allTimeIncome,
             all_time_expense: allTimeExpense,
             prev_month_balance: prevBalance,

@@ -181,13 +181,13 @@ export default function Financeiro() {
     });
   }, [transactions, periodMode, filterMonth, filterYear, accountFilter, startDate, endDate]);
 
-  // Totals from filtered
+  // Totals from filtered (transferências entre contas não são receita/despesa real)
   const totalIncome = filteredTransactions
-    .filter((t) => t.type === "receita")
+    .filter((t) => t.type === "receita" && !t.is_transfer)
     .reduce((s, t) => s + Number(t.amount), 0);
 
   const totalExpense = filteredTransactions
-    .filter((t) => t.type === "despesa")
+    .filter((t) => t.type === "despesa" && !t.is_transfer)
     .reduce((s, t) => s + Number(t.amount), 0);
 
   const balance = totalIncome - totalExpense;
@@ -282,8 +282,8 @@ export default function Financeiro() {
 
   const exportTransactionsPdf = (only?: "receita" | "despesa") => {
     const data = only ? filteredTransactions.filter((t) => t.type === only) : filteredTransactions;
-    const totalIn = data.filter((t) => t.type === "receita").reduce((s, t) => s + Number(t.amount), 0);
-    const totalOut = data.filter((t) => t.type === "despesa").reduce((s, t) => s + Number(t.amount), 0);
+    const totalIn = data.filter((t) => t.type === "receita" && !t.is_transfer).reduce((s, t) => s + Number(t.amount), 0);
+    const totalOut = data.filter((t) => t.type === "despesa" && !t.is_transfer).reduce((s, t) => s + Number(t.amount), 0);
     exportToPdf({
       title: only === "receita" ? "Entradas" : only === "despesa" ? "Saídas" : "Movimentações",
       period: periodLabel,

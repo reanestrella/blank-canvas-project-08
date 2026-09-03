@@ -15,6 +15,9 @@ export function FinancialSummaryTab({ transactions, categories }: FinancialSumma
     const byCategory: Record<string, number> = {};
 
     transactions.forEach(tx => {
+      // Transferência entre contas é movimentação de saldo, não receita/despesa real
+      if (tx.is_transfer) return;
+
       const amount = Number(tx.amount);
       const catName = (tx.category_id ? catMap.get(tx.category_id) : tx.description) || tx.description;
       const catLower = catName.toLowerCase();

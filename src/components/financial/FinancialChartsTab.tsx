@@ -16,6 +16,8 @@ export function FinancialChartsTab({ transactions, periodLabel }: FinancialChart
   const monthlyData = useMemo(() => {
     const buckets = new Map<string, { key: string; label: string; receita: number; despesa: number; saldo: number }>();
     transactions.forEach((tx) => {
+      // Transferência entre contas é movimentação de saldo, não receita/despesa real
+      if (tx.is_transfer) return;
       const parts = tx.transaction_date.split("-");
       const year = parseInt(parts[0]);
       const monthIdx = parseInt(parts[1]) - 1;

@@ -73,8 +73,9 @@ export function AccountDetailsModal({ open, onOpenChange, account, churchName }:
   }, [txs, from, to, typeFilter, order]);
 
   const totals = useMemo(() => {
-    const inc = filtered.filter((t) => t.type === "receita").reduce((s, t) => s + Number(t.amount), 0);
-    const exp = filtered.filter((t) => t.type === "despesa").reduce((s, t) => s + Number(t.amount), 0);
+    // Transferência entre contas é movimentação de saldo, não receita/despesa real
+    const inc = filtered.filter((t) => t.type === "receita" && !t.is_transfer).reduce((s, t) => s + Number(t.amount), 0);
+    const exp = filtered.filter((t) => t.type === "despesa" && !t.is_transfer).reduce((s, t) => s + Number(t.amount), 0);
     return { inc, exp, net: inc - exp };
   }, [filtered]);
 

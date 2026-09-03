@@ -17,6 +17,7 @@ export interface FinancialTransaction {
   notes: string | null;
   created_by: string | null;
   created_at: string;
+  is_transfer: boolean;
 }
 
 export interface FinancialCategory {
@@ -357,13 +358,13 @@ export function useFinancial(churchId?: string) {
     fetchCategories();
   }, [churchId]);
 
-  // Calculate totals
+  // Calculate totals (transferências entre contas não são receita/despesa real)
   const totalIncome = transactions
-    .filter((t) => t.type === "receita")
+    .filter((t) => t.type === "receita" && !t.is_transfer)
     .reduce((sum, t) => sum + Number(t.amount), 0);
 
   const totalExpense = transactions
-    .filter((t) => t.type === "despesa")
+    .filter((t) => t.type === "despesa" && !t.is_transfer)
     .reduce((sum, t) => sum + Number(t.amount), 0);
 
   const balance = totalIncome - totalExpense;

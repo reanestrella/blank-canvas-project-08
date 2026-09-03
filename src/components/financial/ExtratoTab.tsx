@@ -155,8 +155,9 @@ export function ExtratoTab({
     });
   }, [transactions, typeFilter, categoryFilter, paymentFilter, search, categoryMap, memberMap, accountMap]);
 
-  const periodIncome = filtered.filter((t) => t.type === "receita").reduce((s, t) => s + Number(t.amount), 0);
-  const periodExpense = filtered.filter((t) => t.type === "despesa").reduce((s, t) => s + Number(t.amount), 0);
+  // Transferência entre contas é movimentação de saldo, não receita/despesa real
+  const periodIncome = filtered.filter((t) => t.type === "receita" && !t.is_transfer).reduce((s, t) => s + Number(t.amount), 0);
+  const periodExpense = filtered.filter((t) => t.type === "despesa" && !t.is_transfer).reduce((s, t) => s + Number(t.amount), 0);
   const periodBalance = periodIncome - periodExpense;
 
   // Filtros usados nos saldos acumulados (Saldo Total / Saldo Mês Anterior):
