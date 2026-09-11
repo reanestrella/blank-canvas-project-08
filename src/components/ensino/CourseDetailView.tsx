@@ -87,8 +87,10 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
     setLessons(lessonsData);
 
     // Ponte member_id -> user_id: o progresso de aula é gravado por user_id
-    // (auth), mas a matrícula é por member_id. `profiles` é o único ponto de
-    // ligação no schema — não existe view nem members.user_id.
+    // (auth), mas a matrícula é por member_id. O vínculo usado é
+    // profiles.member_id, mantido em Secretaria › Usuários do App
+    // (AppUsersTab). Existe uma coluna members.user_id, mas ela não tem FK e
+    // nada no sistema a preenche — não confiar nela. Também não há view.
     const memberIds = studentsData.map(s => s.member_id);
     const userIdByMember = new Map<string, string>();
     if (memberIds.length > 0) {
