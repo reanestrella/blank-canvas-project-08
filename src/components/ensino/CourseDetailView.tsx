@@ -9,6 +9,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { EnrollStudentsModal } from "@/components/modals/EnrollStudentsModal";
+import { CourseSessionsCard } from "./CourseSessionsCard";
 import {
   Users, CheckCircle2, UserPlus, Trash2, Loader2, BookOpen,
   Trophy, BarChart3, ArrowLeft, GraduationCap, XCircle,
@@ -171,6 +172,18 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
     });
     return map;
   }, [lessonProgress]);
+
+  // Matriculados com nome resolvido, em ordem alfabética — é a lista da
+  // chamada e do relatório de presença.
+  const enrolledStudents = useMemo(
+    () =>
+      students
+        .map(s => ({ member_id: s.member_id, full_name: getMemberName(s.member_id) }))
+        .sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")),
+    // getMemberName depende de `members`; recalcula quando qualquer um muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [students, members],
+  );
 
   // Progresso real de aulas de um aluno matriculado. Ver LessonProgressInfo.
   const getLessonProgressFor = (memberId: string): LessonProgressInfo => {
@@ -387,6 +400,13 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
           )}
         </CardContent>
       </Card>
+
+      <CourseSessionsCard
+        courseId={course.id}
+        lessons={lessons}
+        members={members}
+        students={enrolledStudents}
+      />
 
       <EnrollStudentsModal
         open={enrollModalOpen}
