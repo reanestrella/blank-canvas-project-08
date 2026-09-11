@@ -11,11 +11,12 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { CalendarDays, Plus, Loader2, ClipboardCheck, Pencil, Trash2 } from "lucide-react";
+import { CalendarDays, Plus, Loader2, ClipboardCheck, Pencil, Trash2, FileDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatDateBR, todayISO } from "@/lib/dateUtils";
+import { exportCourseAttendancePdf, WIDE_REPORT_THRESHOLD } from "@/lib/courseAttendanceReport";
 import { DeleteConfirmModal } from "@/components/modals/DeleteConfirmModal";
 import { SessionAttendanceModal } from "./SessionAttendanceModal";
 import type { CourseSession } from "./courseSessionTypes";
@@ -40,6 +41,8 @@ interface CourseSessionsCardProps {
   members: Member[];
   /** Matriculados, em ordem alfabética — a lista da chamada. */
   students: EnrolledStudent[];
+  /** Nome do curso, usado no título e no nome do arquivo do relatório. */
+  courseName: string;
 }
 
 interface SessionFormState {
@@ -63,6 +66,7 @@ export function CourseSessionsCard({
   lessons,
   members,
   students,
+  courseName,
 }: CourseSessionsCardProps) {
   const [sessions, setSessions] = useState<CourseSession[]>([]);
   const [presentCounts, setPresentCounts] = useState<Record<string, number>>({});
@@ -82,8 +86,73 @@ export function CourseSessionsCard({
   const [deletingSession, setDeletingSession] = useState<CourseSession | null>(null);
   const [deleteRecordCount, setDeleteRecordCount] = useState(0);
 
+  const [isExporting, setIsExporting] = useState(false);
+
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, church } = useAuth();
+
+  // ---------- relatório de presença (PDF) ----------
+
+  const handleExportReport = async () => {
+    if (students.length === 0) {
+      toast({
+        title: "Nada para exportar",
+        description: "Este curso não tem alunos matriculados.",
+      });
+      return;
+    }
+
+    setIsExporting(true);
+    try {
+      // Busca fresca em vez de reaproveitar o estado do card: o relatório
+      // precisa de member_id por célula, e o card só guarda contagens.
+      const { data: sessionRows, error: sessionsError } = await supabase
+        .from("course_sessions")
+        .select("id, session_date, created_at")
+        .eq("course_id", courseId);
+      if (sessionsError) throw sessionsError;
+
+      if (!sessionRows || sessionRows.length === 0) {
+        toast({
+          title: "Nada para exportar",
+          description: "Este curso ainda não tem encontros registrados.",
+        });
+        return;
+      }
+
+      const { data: attendanceRows, error: attendanceError } = await supabase
+        .from("course_session_attendance")
+        .select("session_id, member_id, present")
+        .in("session_id", sessionRows.map(s => s.id));
+      if (attendanceError) throw attendanceError;
+
+      exportCourseAttendancePdf({
+        courseName,
+        churchName: church?.name,
+        sessions: sessionRows,
+        students,
+        attendance: attendanceRows ?? [],
+      });
+
+      if (sessionRows.length > WIDE_REPORT_THRESHOLD) {
+        toast({
+          title: "Relatório gerado",
+          description: `Este curso tem ${sessionRows.length} encontros; com mais de ${WIDE_REPORT_THRESHOLD} a tabela pode ficar comprimida no PDF.`,
+        });
+      } else {
+        toast({ title: "Relatório gerado" });
+      }
+    } catch (error) {
+      console.error("[CourseSessionsCard] Erro ao gerar relatório:", error);
+      toast({
+        title: "Erro",
+        description: "Não foi possível gerar o relatório de presença.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const fetchSessions = useCallback(async () => {
     setIsLoading(true);
@@ -299,10 +368,24 @@ export function CourseSessionsCard({
                 encontro (reposição, turmas diferentes).
               </p>
             </div>
-            <Button size="sm" onClick={openCreate}>
-              <Plus className="w-4 h-4 mr-1" />
-              Novo encontro
-            </Button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExportReport}
+                disabled={isExporting || sessions.length === 0}
+                title={sessions.length === 0 ? "Crie um encontro para exportar" : undefined}
+              >
+                {isExporting
+                  ? <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                  : <FileDown className="w-4 h-4 mr-1" />}
+                Exportar relatório de presença
+              </Button>
+              <Button size="sm" onClick={openCreate}>
+                <Plus className="w-4 h-4 mr-1" />
+                Novo encontro
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>

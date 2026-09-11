@@ -403,6 +403,7 @@ export function CourseDetailView({ course, churchId, onBack }: CourseDetailViewP
 
       <CourseSessionsCard
         courseId={course.id}
+        courseName={course.name}
         lessons={lessons}
         members={members}
         students={enrolledStudents}
