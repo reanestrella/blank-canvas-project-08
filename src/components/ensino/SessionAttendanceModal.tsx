@@ -4,7 +4,6 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Loader2, ClipboardCheck, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -164,7 +163,10 @@ export function SessionAttendanceModal({
               </span>
             </div>
 
-            <ScrollArea className="flex-1 max-h-[45vh]">
+            {/* div simples (não ScrollArea do Radix): dentro de um Dialog só
+                com max-height, o height:100% do Viewport do Radix não herda
+                uma altura definida e a lista não rolava. */}
+            <div className="flex-1 max-h-[45vh] overflow-y-auto">
               <div className="space-y-1 pr-3">
                 {students.map(student => (
                   <label
@@ -189,7 +191,7 @@ export function SessionAttendanceModal({
                   </label>
                 ))}
               </div>
-            </ScrollArea>
+            </div>
           </>
         )}
 
