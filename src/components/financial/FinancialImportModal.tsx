@@ -14,7 +14,9 @@ import { Label } from "@/components/ui/label";
 import { Upload, Download, Loader2, CheckCircle, XCircle, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import * as XLSX from "xlsx";
+// xlsx (~140 KB gz) é carregado só quando o usuário baixa o modelo ou importa um arquivo,
+// para não pesar na abertura da página Financeiro.
+const loadXlsx = () => import("xlsx");
 import type { FinancialCategory } from "@/hooks/useFinancial";
 
 interface FinancialImportModalProps {
@@ -48,7 +50,15 @@ export function FinancialImportModal({
   const [targetAccountId, setTargetAccountId] = useState("");
   const { toast } = useToast();
 
-  const downloadTemplate = () => {
+  const downloadTemplate = async () => {
+    let XLSX: typeof import("xlsx");
+    try {
+      XLSX = await loadXlsx();
+    } catch (error) {
+      console.error("[FinancialImport] falha ao carregar xlsx:", error);
+      toast({ title: "Não foi possível gerar o modelo", description: "Verifique sua conexão e tente novamente.", variant: "destructive" });
+      return;
+    }
     const ws = XLSX.utils.aoa_to_sheet([
       ["Data", "Provedor", "Vínculo", "Categoria", "Origem", "Valor", "Valor extra", "Status"],
       ["01/01/2025", "Banco X", "Dízimo João Silva", "Dízimos", "PIX", "500.00", "0", "Confirmado"],
@@ -59,7 +69,7 @@ export function FinancialImportModal({
     XLSX.writeFile(wb, "modelo_importacao_financeira.xlsx");
   };
 
-  const parseDate = (val: any): string => {
+  const parseDate = (val: any, XLSX: typeof import("xlsx")): string => {
     if (!val) return "";
     if (typeof val === "number") {
       const d = XLSX.SSF.parse_date_code(val);
@@ -89,6 +99,7 @@ export function FinancialImportModal({
 
   const parseFile = useCallback(async (file: File) => {
     setResult(null);
+    const XLSX = await loadXlsx();
     const data = await file.arrayBuffer();
     const wb = XLSX.read(data, { type: "array" });
     const ws = wb.Sheets[wb.SheetNames[0]];
@@ -104,7 +115,7 @@ export function FinancialImportModal({
       const rawExtra = row["Valor extra"] || row["valor extra"] || row["Valor Extra"] || row["VALOR EXTRA"] || 0;
       const status = getCol(row, "Status", "status", "STATUS");
 
-      const date = parseDate(rawDate);
+      const date = parseDate(rawDate, XLSX);
       const amount = parseAmount(rawAmount);
       const extraAmount = parseAmount(rawExtra);
 
@@ -133,7 +144,10 @@ export function FinancialImportModal({
       toast({ title: "Formato inválido", description: "Use CSV ou XLSX.", variant: "destructive" });
       return;
     }
-    parseFile(file);
+    parseFile(file).catch((error) => {
+      console.error("[FinancialImport] falha ao ler arquivo:", error);
+      toast({ title: "Não foi possível ler o arquivo", description: "Verifique o arquivo e sua conexão e tente novamente.", variant: "destructive" });
+    });
   };
 
   const validRows = rows.filter((r) => !r.error);

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type jsPDF from "jspdf";
-import { exportToPdf, type PdfExportOptions } from "../pdfExport";
+import { exportToPdf, type PdfExportOptions } from "../pdfExportImpl";
 
 /**
  * Estes testes rodam o exportToPdf de verdade, com jsPDF real, e inspecionam o

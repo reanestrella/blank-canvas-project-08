@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, lazy, Suspense } from "react";
 import { useParams, useNavigate, Navigate } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -24,14 +24,12 @@ import { useTithers } from "@/hooks/useTithers";
 import { TransactionModal } from "@/components/modals/TransactionModal";
 import { DeleteConfirmModal } from "@/components/modals/DeleteConfirmModal";
 import { TithersTable } from "@/components/financial/TithersTable";
-import { TithersChart } from "@/components/financial/TithersChart";
 import { FinancialAccountsTab, FinancialCampaignsTab } from "@/components/financial/FinancialAccountsCampaigns";
 import { FinancialFilters, PeriodMode } from "@/components/financial/FinancialFilters";
 import { ExtratoTab } from "@/components/financial/ExtratoTab";
 import { FinancialImportModal } from "@/components/financial/FinancialImportModal";
 import { PatrimonioTab } from "@/components/patrimonio/PatrimonioTab";
 import { OfertasCelulasTab } from "@/components/financial/OfertasCelulasTab";
-import { FinancialChartsTab } from "@/components/financial/FinancialChartsTab";
 import { FinancialSummaryTab } from "@/components/financial/FinancialSummaryTab";
 import { PercentagesTab } from "@/components/financial/PercentagesTab";
 import { PayablesTab } from "@/components/financial/PayablesTab";
@@ -43,6 +41,23 @@ import { supabase } from "@/integrations/supabase/client";
 import { exportToPdf, formatBRL } from "@/lib/pdfExport";
 import type { FinancialTransaction } from "@/hooks/useFinancial";
 import { todayISO } from "@/lib/dateUtils";
+
+// Gráficos (recharts, ~100 KB gz) carregam só quando a aba é aberta,
+// para não pesar na abertura da página em conexão móvel lenta.
+const TithersChart = lazy(() =>
+  import("@/components/financial/TithersChart").then((m) => ({ default: m.TithersChart })),
+);
+const FinancialChartsTab = lazy(() =>
+  import("@/components/financial/FinancialChartsTab").then((m) => ({ default: m.FinancialChartsTab })),
+);
+
+function ChartFallback() {
+  return (
+    <div className="flex items-center justify-center p-12">
+      <Loader2 className="w-8 h-8 animate-spin text-primary" />
+    </div>
+  );
+}
 
 // Contribuição App moved to Gestão App page
 export default function Financeiro() {
@@ -623,7 +638,9 @@ export default function Financeiro() {
 
           {/* Charts Tab */}
           <TabsContent value="charts" className="mt-6">
-            <FinancialChartsTab transactions={filteredTransactions} periodLabel={periodLabel} />
+            <Suspense fallback={<ChartFallback />}>
+              <FinancialChartsTab transactions={filteredTransactions} periodLabel={periodLabel} />
+            </Suspense>
           </TabsContent>
 
           {/* Summary Tab */}
@@ -711,7 +728,9 @@ export default function Financeiro() {
               </div>
             ) : (
               <>
-                <TithersChart data={allMonthlyTotals} />
+                <Suspense fallback={<ChartFallback />}>
+                  <TithersChart data={allMonthlyTotals} />
+                </Suspense>
                 <TithersTable tithers={filteredTithers} months={months} />
               </>
             )}
