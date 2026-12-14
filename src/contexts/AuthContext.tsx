@@ -8,6 +8,7 @@ import { applyInvitationForUser } from "@/lib/authInvitation";
 import { clearAuthBrowserCache, createFallbackProfile, ensureUserProfile } from "@/lib/authProfile";
 import { getRoleBasedRedirect } from "@/lib/getRoleBasedRedirect";
 import { registerPush } from "@/lib/push";
+import { SlowLoadingHint } from "@/components/SlowLoadingHint";
 
 interface Profile {
   id: string;
@@ -75,6 +76,7 @@ function LoadingScreen() {
           desenvolvido por <span className="font-semibold text-primary">{APP_BRAND_NAME.toLowerCase()}</span>
         </p>
       </div>
+      <SlowLoadingHint />
     </div>
   );
 }

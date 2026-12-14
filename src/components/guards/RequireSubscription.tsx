@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSuperAdmin } from "@/hooks/useSuperAdmin";
 import { Loader2 } from "lucide-react";
 import { APP_BRAND_LOGO, APP_BRAND_NAME } from "@/lib/brand";
+import { SlowLoadingHint } from "@/components/SlowLoadingHint";
 import { TrialExpiredScreen } from "@/components/subscription/TrialExpiredScreen";
 
 interface Props {
@@ -24,6 +25,7 @@ export function RequireSubscription({ children }: Props) {
           <img src={APP_BRAND_LOGO} alt={APP_BRAND_NAME} className="h-14 w-auto max-w-[220px] object-contain" />
         </div>
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <SlowLoadingHint />
       </div>
     );
   }

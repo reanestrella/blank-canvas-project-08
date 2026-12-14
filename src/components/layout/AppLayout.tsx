@@ -9,6 +9,7 @@ import { Navigate, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useChurchBranding } from "@/hooks/useChurchBranding";
 import { APP_BRAND_LOGO, APP_BRAND_NAME } from "@/lib/brand";
+import { SlowLoadingHint } from "@/components/SlowLoadingHint";
 import { TrialBanner } from "@/components/subscription/TrialBanner";
 import { pathAllowedByPermissions, defaultPermissionsFor } from "@/lib/permissions";
 
@@ -38,6 +39,7 @@ export function AppLayout({ children, requireChurch = false }: AppLayoutProps) {
         </div>
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
         <p>Carregando seu app...</p>
+        <SlowLoadingHint />
       </div>
     );
   }

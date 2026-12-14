@@ -13,6 +13,7 @@ import { RequireSubscription } from "@/components/guards/RequireSubscription";
 import { queryClient } from "@/lib/queryClient";
 import { Loader2 } from "lucide-react";
 import { APP_BRAND_LOGO, APP_BRAND_NAME } from "@/lib/brand";
+import { SlowLoadingHint } from "@/components/SlowLoadingHint";
 
 // Lazy-loaded pages
 const LandingPage = lazy(() => import("./pages/LandingPage"));
@@ -63,6 +64,7 @@ function PageLoader() {
           desenvolvido por <span className="font-semibold text-primary">{APP_BRAND_NAME.toLowerCase()}</span>
         </p>
       </div>
+      <SlowLoadingHint />
     </div>
   );
 }
