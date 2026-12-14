@@ -14,6 +14,7 @@ import { queryClient } from "@/lib/queryClient";
 import { Loader2 } from "lucide-react";
 import { APP_BRAND_LOGO, APP_BRAND_NAME } from "@/lib/brand";
 import { SlowLoadingHint } from "@/components/SlowLoadingHint";
+import { UpdateAvailableBanner } from "@/components/UpdateAvailableBanner";
 
 // Lazy-loaded pages
 const LandingPage = lazy(() => import("./pages/LandingPage"));
@@ -148,6 +149,8 @@ const App = () => {
     <GlobalErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
+          {/* Fora do AuthProvider para aparecer também durante o carregamento */}
+          <UpdateAvailableBanner />
           <AuthProvider>
             <UnhandledRejectionHandler />
             <Toaster />
