@@ -14,6 +14,27 @@ window.addEventListener("beforeinstallprompt", (e) => {
   console.log("✅ beforeinstallprompt captured");
 });
 
+// Após um deploy, quem está com o app aberto ainda referencia os arquivos da versão
+// antiga; ao abrir uma página nova, o download falha. Recarrega uma vez para pegar a
+// versão atual. A trava de 30s evita loop de recarga se o problema for outro (ex.: offline).
+const PRELOAD_RELOAD_KEY = "vite_preload_reload_at";
+window.addEventListener("vite:preloadError", (event) => {
+  let last = 0;
+  try {
+    last = Number(sessionStorage.getItem(PRELOAD_RELOAD_KEY) || 0);
+  } catch {
+    // sessionStorage indisponível: segue sem trava
+  }
+  if (Date.now() - last < 30_000) return; // já recarregou há pouco: deixa o erro aparecer
+  event.preventDefault();
+  try {
+    sessionStorage.setItem(PRELOAD_RELOAD_KEY, String(Date.now()));
+  } catch {
+    // ignora
+  }
+  window.location.reload();
+});
+
 createRoot(document.getElementById("root")!).render(<App />);
 
 // Service Worker: apenas em produção fora de iframe
